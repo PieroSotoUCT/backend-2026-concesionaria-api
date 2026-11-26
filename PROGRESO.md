@@ -42,7 +42,7 @@ filtros, orden y paginación.
 | --- | --- |
 | Gabriel Rivas | Cuenta vinculada al cliente, registro público de clientes, validación de contraseña y estado, usuario actual, recuperación y su E2E. |
 | Roberto González | Emisión y validación de sesiones, access JWT, rotación y revocación de refresh, logout y E2E de acceso y reservas. |
-| Piero Soto | Activación y desafío TOTP para el personal, permisos de escritura de vehículos, E2E de permisos, contenedores, CI/CD, preparación de Kubero y material de defensa. |
+| Piero Soto | Integrar el servicio TOTP con cuentas y sesiones, permisos de escritura de vehículos, E2E de permisos, contenedores, CI/CD, preparación de Kubero y material de defensa. |
 
 Puntos de integración por acordar: la comprobación de credenciales entrega el
 ID de la cuenta, el estado y el rol persistido. El cliente puede continuar a
@@ -51,3 +51,6 @@ TOTP completado. El desafío por sí solo no autoriza operaciones. El catálogo
 sigue público y las escrituras de vehículos deben devolver `401` sin sesión
 válida o `403` con sesión de cliente. Cada revisión de Alembic debe coordinarse
 antes de integrar los cambios de autenticación.
+
+El servicio interno de activación y desafío TOTP está implementado. Su
+configuración, pruebas y puntos de conexión están en [docs/totp.md](docs/totp.md).
