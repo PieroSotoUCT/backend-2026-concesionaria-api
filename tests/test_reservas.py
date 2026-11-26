@@ -22,11 +22,8 @@ os.environ["PYTHONPATH"] = os.pathsep.join(
     filter(None, (str(PROJECT_ROOT), os.environ.get("PYTHONPATH", "")))
 )
 
-ALEMBIC_CLI = Path(sys.executable).with_name("alembic.exe")
-if not ALEMBIC_CLI.exists():
-    raise RuntimeError("Ejecuta las pruebas con .venv\\Scripts\\python.exe")
 subprocess.run(
-    [str(ALEMBIC_CLI), "upgrade", "head"],
+    [sys.executable, "-m", "alembic", "upgrade", "head"],
     cwd=PROJECT_ROOT,
     env=os.environ.copy(),
     check=True,
