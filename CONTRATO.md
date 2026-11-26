@@ -43,11 +43,11 @@ ORM: no hay copias por modulo. Las migraciones versionadas viven en
 `alembic/`.
 
 Los ejemplos opcionales de `app/datos_demo.py` usan el mismo ORM.
-Con `CONCESIONARIA_DATOS_DEMO=1` al iniciar la API se cargan dos sucursales,
-un cliente ficticio, tres vehiculos y dos reservas: una cancelada para el
-vehiculo 2 y una activa para el vehiculo 3. La carga exige memoria vacia y
-no crea endpoints. Los registros persisten al reiniciar; volver a cargar los
-ejemplos requiere una base vacia de prueba.
+Con `CONCESIONARIA_DATOS_DEMO=1` al iniciar la API, o al ejecutar
+`python -m app.datos_demo` después de migrar, se cargan dos sucursales, dos
+clientes ficticios, once vehículos y dos reservas (Tucson cancelada y Rio
+activa). La carga exige que las cuatro tablas estén vacías. Los registros
+persisten al reiniciar la API con la carga demo desactivada.
 
 ## Sesiones, transacciones y migracion
 
@@ -66,8 +66,8 @@ Los repositorios reciben esa misma `session` como primer argumento: por
 ejemplo, `repositorio.obtener(session, id)` y
 `repositorio.tiene_historial_reservas(session, id)`. No abren sesiones ni
 confirman transacciones. Asi, una reserva y el cambio de estado del vehiculo
-pueden confirmarse juntos. Una futura interfaz de vencimientos debe aceptar
-la sesion del servicio que la llama para mantener esa atomicidad.
+pueden confirmarse juntos. `procesar_vencimientos_en_sesion(session)` recibe
+la sesión del servicio que lo llama y deja el commit o rollback al llamador.
 
 SQLite activa `PRAGMA foreign_keys=ON` en cada conexion de la API. Las pruebas
 se ejecutan sobre una SQLite temporal: `tests/soporte_bd.py` proporciona
@@ -147,10 +147,7 @@ letras a mayusculas; no incluye comprobacion del digito verificador.
 La API registra los cuatro routers. Vehiculos consulta sucursales, reservas y
 vehiculos mediante `app/repositories/vehiculos.py`; el servicio aplica las
 reglas y convierte el modelo ORM a respuesta con `_registro`. Reservas
-procesa vencimientos cuando `fecha_vencimiento < date.today()`. Vehiculos
-llama la funcion publica antes de listar, consultar, actualizar y eliminar.
-Esa funcion abre una transaccion previa y separada; Roberto debe ofrecer una
-variante que reciba la sesion activa para unificarla con la operacion de
-vehiculos. Los servicios de clientes y sucursales aun ejecutan consultas ORM
-directamente: Gabriel debe trasladarlas a sus repositorios. Estas tareas no
-cambian las rutas ni los campos acordados.
+procesa vencimientos cuando `fecha_vencimiento < date.today()`. Vehículos
+procesa vencimientos al listar, consultar, actualizar y eliminar, dentro de
+la misma transacción que la operación principal. Los servicios de clientes y
+sucursales delegan sus operaciones ORM a sus respectivos repositorios.

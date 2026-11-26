@@ -30,3 +30,24 @@ el dato actualizado siguió disponible. Los casos reproducibles están en
 El historial Git conserva al menos cinco commits significativos por
 integrante, ramas individuales y los PR de trabajo. No se alteraron autores,
 fechas ni commits anteriores.
+
+## Entrega III
+
+La rama local de Piero parte de `main` en `7cb4bb8`. Las cuatro entidades,
+sus relaciones 1:N, las validaciones de los DTO y las 15 operaciones de
+negocio ya están integradas. Vehículos conserva el CRUD y el listado con
+filtros, orden y paginación.
+
+| Responsable | Trabajo pendiente |
+| --- | --- |
+| Gabriel Rivas | Cuenta vinculada al cliente, registro público de clientes, validación de contraseña y estado, usuario actual, recuperación y su E2E. |
+| Roberto González | Emisión y validación de sesiones, access JWT, rotación y revocación de refresh, logout y E2E de acceso y reservas. |
+| Piero Soto | Activación y desafío TOTP para el personal, permisos de escritura de vehículos, E2E de permisos, contenedores, CI/CD, preparación de Kubero y material de defensa. |
+
+Puntos de integración por acordar: la comprobación de credenciales entrega el
+ID de la cuenta, el estado y el rol persistido. El cliente puede continuar a
+sesión directamente. Para el personal, la emisión de sesión requiere un desafío
+TOTP completado. El desafío por sí solo no autoriza operaciones. El catálogo
+sigue público y las escrituras de vehículos deben devolver `401` sin sesión
+válida o `403` con sesión de cliente. Cada revisión de Alembic debe coordinarse
+antes de integrar los cambios de autenticación.
