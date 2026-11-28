@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from sqlalchemy import Date, ForeignKey, Integer, String
+from sqlalchemy import BigInteger, Date, ForeignKey, Integer, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -65,3 +65,16 @@ class Reserva(Base):
     estado: Mapped[str] = mapped_column(String(20), nullable=False)
     cliente: Mapped[Cliente] = relationship(back_populates="reservas")
     vehiculo: Mapped[Vehiculo] = relationship(back_populates="reservas")
+
+
+class FactorTotp(Base):
+    __tablename__ = "factores_totp"
+
+    cuenta_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    secreto_cifrado: Mapped[bytes] = mapped_column(LargeBinary)
+    ultimo_paso: Mapped[int | None] = mapped_column(BigInteger)
+    desafio_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    vence_en: Mapped[int | None] = mapped_column(BigInteger)
+    intentos_fallidos: Mapped[int] = mapped_column(Integer, default=0)
+    ventana_hasta: Mapped[int] = mapped_column(BigInteger, default=0)
+    version: Mapped[int] = mapped_column(Integer, default=0)

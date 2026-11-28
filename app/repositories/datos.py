@@ -4,6 +4,7 @@ Las rutas y servicios no usan colecciones en memoria. Este modulo conserva
 solo el punto de importacion historico y ya no expone registros mutables.
 """
 
+
 def siguiente_id(_nombre_coleccion: str) -> int:
     raise RuntimeError("Los IDs son asignados por la base de datos")
 

@@ -1,5 +1,23 @@
 # Evidencias de pruebas
 
+## Comprobación local de la base de Entrega III
+
+En la rama `feat/entrega-iii-piero`, sobre la base `7cb4bb8`, la primera
+ejecución falló al importar los módulos de integración ORM y reservas porque
+`alembic.exe` devolvió código 1 en el entorno local. Ambos módulos ahora
+ejecutan Alembic con el mismo intérprete de la suite mediante
+`sys.executable -m alembic upgrade head`.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Resultado tras la corrección: 53 pruebas aprobadas, incluida la migración de
+una base existente y la persistencia tras reiniciar Uvicorn. Una comprobación
+independiente sobre SQLite temporal recién migrada confirmó 2 sucursales,
+2 clientes, 11 vehículos y 2 reservas con el seeder, y 15 operaciones de
+negocio más `GET /health` en OpenAPI.
+
 ## Entorno y comandos ejecutados
 
 Las pruebas de reservas, clientes y sucursales usan una SQLite en la carpeta

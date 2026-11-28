@@ -2,7 +2,7 @@
 
 Proyecto academico de Desarrollo de Backend. La API registra sucursales,
 clientes, vehiculos y reservas para consultar disponibilidad. Los datos
-persisten en SQLite mediante SQLAlchemy y Alembic prepara el esquema.
+persisten mediante SQLAlchemy en SQLite local o PostgreSQL con Docker. Alembic prepara el esquema.
 
 ## Estado y requisitos
 
@@ -131,4 +131,54 @@ reiniciar Uvicorn. `limpiar_base()` se usa solo sobre bases temporales de
 prueba; no lo ejecutes sobre `concesionaria.db` ni sobre una API en uso.
 Los diagramas estan en [docs/diagramas.md](docs/diagramas.md) y los casos
 reproducibles en [docs/evidencias-pruebas.md](docs/evidencias-pruebas.md).
+El servicio interno TOTP para el personal y su integración pendiente se
+describen en [docs/totp.md](docs/totp.md).
 La presentacion del proyecto es el 2 de noviembre de 2026 a las 10:05.
+
+## Docker y PostgreSQL
+
+Desde la raíz, con Docker Compose y una copia limpia, copia `.env.example` a `.env`. Asigna a `POSTGRES_PASSWORD` una clave hexadecimal generada para este entorno. Puedes generarla con `python -c "import secrets; print(secrets.token_hex(32))"`. Conserva el archivo local. Para probar el segundo factor configura también la clave Fernet indicada en [docs/totp.md](docs/totp.md).
+
+```powershell
+docker compose build api
+docker compose up -d --wait
+docker compose ps -a
+docker compose logs migrar api
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+Compose levanta PostgreSQL 17, espera su disponibilidad, ejecuta Alembic y arranca la API. Construye la conexión interna con el host `db`, el usuario y la base `concesionaria` y la contraseña de Compose. El puerto interno de la API es 8000. Puedes cambiar los puertos locales con `API_PORT` y `VISOR_PORT`. Adminer escucha en <http://127.0.0.1:8080> con el sistema PostgreSQL y servidor `db`. Los dos puertos publicados quedan ligados al equipo local.
+
+En una base de demostración vacía, ejecuta una vez `docker compose exec api python -m app.datos_demo`. Para verificar persistencia:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/vehiculos/1
+docker compose up -d --no-deps --force-recreate --wait api
+Invoke-RestMethod http://127.0.0.1:8000/vehiculos/1
+docker compose down
+```
+
+El volumen `datos` conserva la base al detener Compose. Al actualizar, reconstruye la imagen y ejecuta `docker compose up -d --wait` para aplicar la migración antes de atender solicitudes. Las versiones de los paquetes de la imagen Linux y CI están en `requirements-linux.lock`.
+
+## Verificación antes de integrar
+
+Para reproducir la medición de CI, usa Linux con Python 3.13 y un entorno virtual activo. En Windows puedes ejecutar la suite con unittest; la terminación de servidores hijos puede reducir la cobertura que registra ese sistema.
+
+```text
+python -m pip install -c requirements-linux.lock -r requirements-dev.txt
+ruff check app alembic tests
+ruff format --check app alembic tests
+python -m coverage erase
+python -m coverage run -m unittest discover -s tests -v
+python -m coverage combine
+python -m coverage report
+python -m coverage xml
+```
+
+El workflow `verificar.yml` ejecuta los controles en PR y en main. Mide las líneas de `app`, incluidos los subprocesos instrumentados, exige un 85 % y guarda `coverage.xml`. En un entorno limpio también construye la imagen, migra PostgreSQL, carga datos ficticios y compara el mismo vehículo antes y después de recrear la API. Los E2E de autenticación, recuperación y permisos se incorporarán al integrar cuentas y sesiones.
+
+## Preparación de Kubero UCT
+
+Tras autorizar la publicación, identifica la imagen validada en GHCR por el SHA del commit y registra su digest. En el entorno Production asignado, crea la aplicación desde esa revisión, configura HTTPS y el puerto interno 8000. Conecta el complemento PostgreSQL mediante el secreto `CONCESIONARIA_DATABASE_URL` con esquema `postgresql+psycopg://`; toma del panel el host interno, usuario y base. Configura la clave TOTP y los secretos de los módulos integrados en el entorno.
+
+Ejecuta `python -m alembic upgrade head` con la imagen de la revisión antes de promoverla. Comprueba `/health`, una consulta al catálogo y la persistencia tras reiniciar. Registra URL, revisión y ejecución de Actions. Para revertir, verifica primero que el esquema activo sea compatible con la imagen previa; si requiere recuperar datos, prepara y comprueba el respaldo antes de cambiar de versión. La promoción institucional y la publicación en GHCR requieren autorización del equipo.

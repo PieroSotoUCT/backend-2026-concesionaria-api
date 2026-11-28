@@ -87,8 +87,12 @@ class VehiculosPaginados(BaseModel):
 class ConsultaVehiculos(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    marca: str | None = Field(default=None, min_length=1, max_length=50,
-                             description="Marca exacta, sin distinguir mayusculas")
+    marca: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=50,
+        description="Marca exacta, sin distinguir mayusculas",
+    )
     estado: EstadoVehiculo | None = None
     sucursal_id: int | None = Field(default=None, gt=0)
     precio_min: int | None = Field(default=None, ge=0, description="Minimo inclusivo en pesos")

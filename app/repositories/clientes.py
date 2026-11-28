@@ -1,4 +1,3 @@
-
 """Consultas ORM para la gestión de clientes."""
 
 from sqlalchemy import select
@@ -19,9 +18,7 @@ def obtener(session: Session, cliente_id: int) -> Cliente | None:
 
 def buscar_por_rut(session: Session, rut: str) -> Cliente | None:
     """Busca un cliente por su RUT."""
-    return session.scalar(
-        select(Cliente).where(Cliente.rut == rut)
-    )
+    return session.scalar(select(Cliente).where(Cliente.rut == rut))
 
 
 def guardar(session: Session, cliente: Cliente) -> None:

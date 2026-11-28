@@ -21,7 +21,11 @@ class PruebasBasePiero(unittest.TestCase):
         with entorno_base_temporal() as (entorno, _ruta):
             subprocess.run(
                 [sys.executable, "-m", "alembic", "upgrade", "20261028_orm"],
-                cwd=RAIZ, env=entorno, check=True, capture_output=True, text=True,
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
             )
             sembrar = """
 from datetime import date, timedelta
@@ -40,11 +44,20 @@ with SessionLocal.begin() as session:
         monto_reserva=10, estado='cancelada')
     session.add(reserva)
 """
-            subprocess.run([sys.executable, "-c", sembrar], cwd=RAIZ,
-                           env=entorno, check=True, capture_output=True, text=True)
+            subprocess.run(
+                [sys.executable, "-c", sembrar],
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
             actualizacion = subprocess.run(
                 [sys.executable, "-m", "alembic", "upgrade", "head"],
-                cwd=RAIZ, env=entorno, capture_output=True, text=True,
+                cwd=RAIZ,
+                env=entorno,
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(actualizacion.returncode, 0, actualizacion.stderr)
             verificar = """
@@ -85,30 +98,58 @@ with engine.connect() as conexion:
     assert conexion.scalar(text('PRAGMA foreign_keys')) == 1
     assert conexion.exec_driver_sql('PRAGMA foreign_key_check').fetchall() == []
 """
-            subprocess.run([sys.executable, "-c", verificar], cwd=RAIZ,
-                           env=entorno, check=True, capture_output=True, text=True)
+            subprocess.run(
+                [sys.executable, "-c", verificar],
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
             subprocess.run(
                 [sys.executable, "-m", "alembic", "downgrade", "20261028_orm"],
-                cwd=RAIZ, env=entorno, check=True, capture_output=True, text=True,
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
             )
             subprocess.run(
                 [sys.executable, "-m", "alembic", "upgrade", "head"],
-                cwd=RAIZ, env=entorno, check=True, capture_output=True, text=True,
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
             )
-            subprocess.run([sys.executable, "-c", verificar], cwd=RAIZ,
-                           env=entorno, check=True, capture_output=True, text=True)
+            subprocess.run(
+                [sys.executable, "-c", verificar],
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
 
     def test_migracion_integridad_y_http(self):
         with entorno_base_temporal() as (entorno, ruta):
             subprocess.run(
                 [sys.executable, "-c", "import app.main"],
-                cwd=RAIZ, env=entorno, check=True, capture_output=True, text=True,
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
             )
             self.assertFalse(ruta.exists(), "Importar la API no debe crear la base")
 
             subprocess.run(
                 [sys.executable, "-m", "alembic", "upgrade", "head"],
-                cwd=RAIZ, env=entorno, check=True, capture_output=True, text=True,
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
             )
             verificacion = """
 from sqlalchemy import inspect, text
@@ -143,7 +184,11 @@ with SessionLocal.begin() as session:
 """
             subprocess.run(
                 [sys.executable, "-c", verificacion],
-                cwd=RAIZ, env=entorno, check=True, capture_output=True, text=True,
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
             )
 
             with socket.socket() as conexion:
@@ -151,9 +196,19 @@ with SessionLocal.begin() as session:
                 puerto = conexion.getsockname()[1]
             url = f"http://127.0.0.1:{puerto}"
             proceso = subprocess.Popen(
-                [sys.executable, "-m", "uvicorn", "app.main:app", "--host",
-                 "127.0.0.1", "--port", str(puerto)],
-                cwd=RAIZ, env=entorno, stdout=subprocess.DEVNULL,
+                [
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "app.main:app",
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    str(puerto),
+                ],
+                cwd=RAIZ,
+                env=entorno,
+                stdout=subprocess.DEVNULL,
                 stderr=subprocess.STDOUT,
                 creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
             )
