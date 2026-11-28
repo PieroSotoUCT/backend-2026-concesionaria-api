@@ -17,12 +17,16 @@ def listar_activas(session: Session) -> list[Reserva]:
 
 
 def listar_vencidas(session: Session, hoy: date) -> list[Reserva]:
-    return list(session.scalars(
-        select(Reserva).where(
-            Reserva.estado == "activa",
-            Reserva.fecha_vencimiento < hoy,
-        ).order_by(Reserva.id)
-    ))
+    return list(
+        session.scalars(
+            select(Reserva)
+            .where(
+                Reserva.estado == "activa",
+                Reserva.fecha_vencimiento < hoy,
+            )
+            .order_by(Reserva.id)
+        )
+    )
 
 
 def obtener(session: Session, id: int) -> Reserva | None:
@@ -38,19 +42,29 @@ def obtener_vehiculo(session: Session, vehiculo_id: int) -> Vehiculo | None:
 
 
 def tiene_otra_reserva_activa(session: Session, vehiculo_id: int, excepto_id: int) -> bool:
-    return session.scalar(
-        select(Reserva.id).where(
-            Reserva.vehiculo_id == vehiculo_id,
-            Reserva.estado == "activa",
-            Reserva.id != excepto_id,
-        ).limit(1)
-    ) is not None
+    return (
+        session.scalar(
+            select(Reserva.id)
+            .where(
+                Reserva.vehiculo_id == vehiculo_id,
+                Reserva.estado == "activa",
+                Reserva.id != excepto_id,
+            )
+            .limit(1)
+        )
+        is not None
+    )
 
 
 def tiene_reserva_activa(session: Session, vehiculo_id: int) -> bool:
-    return session.scalar(
-        select(Reserva.id).where(
-            Reserva.vehiculo_id == vehiculo_id,
-            Reserva.estado == "activa",
-        ).limit(1)
-    ) is not None
+    return (
+        session.scalar(
+            select(Reserva.id)
+            .where(
+                Reserva.vehiculo_id == vehiculo_id,
+                Reserva.estado == "activa",
+            )
+            .limit(1)
+        )
+        is not None
+    )

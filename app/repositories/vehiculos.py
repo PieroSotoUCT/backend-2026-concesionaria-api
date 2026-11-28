@@ -11,9 +11,17 @@ def listar(session: Session) -> list[Vehiculo]:
 
 
 def consultar(
-    session: Session, *, marca: str | None, estado: str | None,
-    sucursal_id: int | None, precio_min: int | None, precio_max: int | None,
-    ordenar_por: str | None, direccion: str, pagina: int, limite: int,
+    session: Session,
+    *,
+    marca: str | None,
+    estado: str | None,
+    sucursal_id: int | None,
+    precio_min: int | None,
+    precio_max: int | None,
+    ordenar_por: str | None,
+    direccion: str,
+    pagina: int,
+    limite: int,
 ) -> tuple[list[Vehiculo], int]:
     consulta = select(Vehiculo)
     if estado is not None:
@@ -26,17 +34,21 @@ def consultar(
         consulta = consulta.where(Vehiculo.precio <= precio_max)
     encontrados = list(session.scalars(consulta))
     if marca is not None:
-        encontrados = [vehiculo for vehiculo in encontrados
-                      if vehiculo.marca.strip().casefold() == marca.casefold()]
+        encontrados = [
+            vehiculo
+            for vehiculo in encontrados
+            if vehiculo.marca.strip().casefold() == marca.casefold()
+        ]
 
     # La ordenacion estable conserva el ID ascendente cuando hay empates.
     encontrados.sort(key=lambda vehiculo: vehiculo.id)
     if ordenar_por is not None:
-        encontrados.sort(key=lambda vehiculo: getattr(vehiculo, ordenar_por),
-                         reverse=direccion == "desc")
+        encontrados.sort(
+            key=lambda vehiculo: getattr(vehiculo, ordenar_por), reverse=direccion == "desc"
+        )
     total = len(encontrados)
     inicio = (pagina - 1) * limite
-    return encontrados[inicio:inicio + limite], total
+    return encontrados[inicio : inicio + limite], total
 
 
 def obtener(session: Session, id: int) -> Vehiculo | None:
@@ -57,15 +69,21 @@ def sucursal_existe(session: Session, sucursal_id: int) -> bool:
 
 
 def tiene_historial_reservas(session: Session, vehiculo_id: int) -> bool:
-    return session.scalar(
-        select(Reserva.id).where(Reserva.vehiculo_id == vehiculo_id).limit(1)
-    ) is not None
+    return (
+        session.scalar(select(Reserva.id).where(Reserva.vehiculo_id == vehiculo_id).limit(1))
+        is not None
+    )
 
 
 def tiene_reserva_activa(session: Session, vehiculo_id: int) -> bool:
-    return session.scalar(
-        select(Reserva.id).where(
-            Reserva.vehiculo_id == vehiculo_id,
-            Reserva.estado == "activa",
-        ).limit(1)
-    ) is not None
+    return (
+        session.scalar(
+            select(Reserva.id)
+            .where(
+                Reserva.vehiculo_id == vehiculo_id,
+                Reserva.estado == "activa",
+            )
+            .limit(1)
+        )
+        is not None
+    )

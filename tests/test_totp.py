@@ -47,9 +47,7 @@ class PruebasTotp(unittest.TestCase):
             patch.dict("os.environ", {"CONCESIONARIA_TOTP_KEY": self.clave.decode()})
         )
         self.secreto = pyotp.random_base32()
-        parches.enter_context(
-            patch.object(totp.pyotp, "random_base32", return_value=self.secreto)
-        )
+        parches.enter_context(patch.object(totp.pyotp, "random_base32", return_value=self.secreto))
         self.servicio = totp.ServicioTotp(reloj=lambda: self.ahora)
         self.generador = pyotp.TOTP(self.secreto)
 
@@ -98,9 +96,7 @@ class PruebasTotp(unittest.TestCase):
         self.servicio.confirmar_activacion(1, activacion.desafio.token, self.codigo())
         with self.sesiones() as session:
             self.assertEqual(session.get(FactorTotp, 1).ultimo_paso, self.ahora // 30)
-        self.comprobar_error(
-            "TOTP_ALREADY_PROVISIONED", self.servicio.preparar_activacion, 1
-        )
+        self.comprobar_error("TOTP_ALREADY_PROVISIONED", self.servicio.preparar_activacion, 1)
 
     def test_desafio_de_activacion_no_vale_como_login_ni_para_otra_cuenta(self):
         activacion = self.servicio.preparar_activacion(1)
@@ -145,9 +141,7 @@ class PruebasTotp(unittest.TestCase):
     def test_login_devuelve_la_cuenta_y_consume_el_desafio(self):
         self.activar()
         desafio = self.servicio.iniciar_desafio(1)
-        self.assertEqual(
-            self.servicio.verificar_desafio(desafio.token, self.codigo()), 1
-        )
+        self.assertEqual(self.servicio.verificar_desafio(desafio.token, self.codigo()), 1)
         self.comprobar_error(
             "TOTP_CHALLENGE_INVALID",
             self.servicio.verificar_desafio,

@@ -1,4 +1,3 @@
-
 """Consultas ORM para la gestión de sucursales."""
 
 from sqlalchemy import select

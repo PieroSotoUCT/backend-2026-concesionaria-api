@@ -16,10 +16,13 @@ initialize_database()
 
 def _registro(reserva: Reserva) -> dict[str, object]:
     return {
-        "id": reserva.id, "cliente_id": reserva.cliente_id,
-        "vehiculo_id": reserva.vehiculo_id, "fecha_reserva": reserva.fecha_reserva,
+        "id": reserva.id,
+        "cliente_id": reserva.cliente_id,
+        "vehiculo_id": reserva.vehiculo_id,
+        "fecha_reserva": reserva.fecha_reserva,
         "fecha_vencimiento": reserva.fecha_vencimiento,
-        "monto_reserva": reserva.monto_reserva, "estado": reserva.estado,
+        "monto_reserva": reserva.monto_reserva,
+        "estado": reserva.estado,
     }
 
 
@@ -59,17 +62,26 @@ def crear_reserva(entrada: ReservaCrear) -> dict[str, object]:
             raise ErrorAplicacion(404, "RESOURCE_NOT_FOUND", "El vehiculo no existe")
         hoy = date.today()
         if entrada.fecha_vencimiento < hoy:
-            raise ErrorAplicacion(400, "INVALID_EXPIRATION_DATE",
-                                  "La fecha de vencimiento no puede ser anterior a hoy")
-        if (vehiculo.estado != "disponible"
-                or repositorio.tiene_reserva_activa(session, vehiculo.id)):
-            raise ErrorAplicacion(409, "VEHICLE_NOT_AVAILABLE",
-                                  "Solo se puede reservar un vehiculo disponible "
-                                  "y sin otra reserva activa")
+            raise ErrorAplicacion(
+                400,
+                "INVALID_EXPIRATION_DATE",
+                "La fecha de vencimiento no puede ser anterior a hoy",
+            )
+        if vehiculo.estado != "disponible" or repositorio.tiene_reserva_activa(
+            session, vehiculo.id
+        ):
+            raise ErrorAplicacion(
+                409,
+                "VEHICLE_NOT_AVAILABLE",
+                "Solo se puede reservar un vehiculo disponible y sin otra reserva activa",
+            )
         reserva = Reserva(
-            cliente_id=entrada.cliente_id, vehiculo_id=entrada.vehiculo_id,
-            fecha_reserva=hoy, fecha_vencimiento=entrada.fecha_vencimiento,
-            monto_reserva=entrada.monto_reserva, estado=EstadoReserva.ACTIVA.value,
+            cliente_id=entrada.cliente_id,
+            vehiculo_id=entrada.vehiculo_id,
+            fecha_reserva=hoy,
+            fecha_vencimiento=entrada.fecha_vencimiento,
+            monto_reserva=entrada.monto_reserva,
+            estado=EstadoReserva.ACTIVA.value,
         )
         session.add(reserva)
         vehiculo.estado = "reservado"
@@ -99,8 +111,11 @@ def cancelar_reserva(id: int) -> dict[str, object]:
         if reserva is None:
             raise ErrorAplicacion(404, "RESOURCE_NOT_FOUND", "La reserva no existe")
         if reserva.estado != EstadoReserva.ACTIVA.value:
-            raise ErrorAplicacion(409, "STATE_CONFLICT",
-                                  f"Solo se puede cancelar una reserva activa; esta {reserva.estado}")
+            raise ErrorAplicacion(
+                409,
+                "STATE_CONFLICT",
+                f"Solo se puede cancelar una reserva activa; esta {reserva.estado}",
+            )
         reserva.estado = EstadoReserva.CANCELADA.value
         _liberar_vehiculo(session, reserva)
         session.flush()

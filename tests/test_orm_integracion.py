@@ -50,16 +50,28 @@ class PruebasORMIntegracion(unittest.TestCase):
     def setUp(self):
         limpiar_base()
         with SessionLocal.begin() as session:
-            sucursal = Sucursal(nombre="Centro", direccion="A", ciudad="Temuco",
-                                telefono="1", horario_atencion="9-18")
-            cliente = Cliente(rut="1-9", nombre="Ana", correo="ana@example.com",
-                              telefono="1", direccion="A")
+            sucursal = Sucursal(
+                nombre="Centro",
+                direccion="A",
+                ciudad="Temuco",
+                telefono="1",
+                horario_atencion="9-18",
+            )
+            cliente = Cliente(
+                rut="1-9", nombre="Ana", correo="ana@example.com", telefono="1", direccion="A"
+            )
             session.add_all([sucursal, cliente])
             session.flush()
             vehiculo = Vehiculo(
-                marca="Toyota", modelo="Yaris", anio=2022, precio=100,
-                kilometraje=0, transmision="manual", condicion="usado",
-                estado="disponible", sucursal_id=sucursal.id,
+                marca="Toyota",
+                modelo="Yaris",
+                anio=2022,
+                precio=100,
+                kilometraje=0,
+                transmision="manual",
+                condicion="usado",
+                estado="disponible",
+                sucursal_id=sucursal.id,
             )
             session.add(vehiculo)
             session.flush()
@@ -67,12 +79,14 @@ class PruebasORMIntegracion(unittest.TestCase):
             self.vehiculo_id = vehiculo.id
 
     def test_reserva_persiste_y_actualiza_relacion(self):
-        reserva = crear_reserva(ReservaCrear(
-            cliente_id=self.cliente_id,
-            vehiculo_id=self.vehiculo_id,
-            fecha_vencimiento=date.today() + timedelta(days=1),
-            monto_reserva=10,
-        ))
+        reserva = crear_reserva(
+            ReservaCrear(
+                cliente_id=self.cliente_id,
+                vehiculo_id=self.vehiculo_id,
+                fecha_vencimiento=date.today() + timedelta(days=1),
+                monto_reserva=10,
+            )
+        )
         with SessionLocal() as session:
             self.assertEqual(session.get(Reserva, reserva["id"]).estado, "activa")
             self.assertEqual(session.get(Vehiculo, self.vehiculo_id).estado, "reservado")
@@ -93,12 +107,14 @@ class PruebasORMIntegracion(unittest.TestCase):
             reserva_id = reserva.id
 
         with self.assertRaises(ErrorAplicacion) as contexto:
-            crear_reserva(ReservaCrear(
-                cliente_id=999,
-                vehiculo_id=self.vehiculo_id,
-                fecha_vencimiento=date.today() + timedelta(days=1),
-                monto_reserva=10,
-            ))
+            crear_reserva(
+                ReservaCrear(
+                    cliente_id=999,
+                    vehiculo_id=self.vehiculo_id,
+                    fecha_vencimiento=date.today() + timedelta(days=1),
+                    monto_reserva=10,
+                )
+            )
         self.assertEqual(contexto.exception.estado_http, 404)
 
         with SessionLocal() as session:
@@ -112,9 +128,16 @@ class PruebasORMIntegracion(unittest.TestCase):
         url = f"http://127.0.0.1:{puerto}"
         proceso = subprocess.Popen(
             [
-                sys.executable, "-m", "uvicorn", "app.main:app",
-                "--host", "127.0.0.1", "--port", str(puerto),
-                "--log-level", "warning",
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "app.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(puerto),
+                "--log-level",
+                "warning",
             ],
             cwd=PROJECT_ROOT,
             env=os.environ.copy(),
@@ -169,7 +192,10 @@ class PruebasORMIntegracion(unittest.TestCase):
         primer_proceso, primera_url = self._iniciar_api()
         try:
             status, creada = self._solicitar(
-                primera_url, "POST", "/reservas", cuerpo,
+                primera_url,
+                "POST",
+                "/reservas",
+                cuerpo,
             )
             self.assertEqual(status, 201)
         finally:
@@ -178,7 +204,9 @@ class PruebasORMIntegracion(unittest.TestCase):
         segundo_proceso, segunda_url = self._iniciar_api()
         try:
             status, recuperada = self._solicitar(
-                segunda_url, "GET", f"/reservas/{creada['id']}",
+                segunda_url,
+                "GET",
+                f"/reservas/{creada['id']}",
             )
             self.assertEqual(status, 200)
             self.assertEqual(recuperada, creada)

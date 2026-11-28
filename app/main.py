@@ -14,6 +14,7 @@ from app.routers.vehiculos import router as router_vehiculos
 from app.routers.clientes import router as router_clientes
 from app.routers.sucursales import router as router_sucursales
 
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     if os.getenv("CONCESIONARIA_DATOS_DEMO") == "1":

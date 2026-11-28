@@ -17,9 +17,7 @@ def _cifrado() -> Fernet:
     try:
         return Fernet(os.environ["CONCESIONARIA_TOTP_KEY"].encode("ascii"))
     except (KeyError, ValueError):
-        raise ErrorAplicacion(
-            503, "TOTP_UNAVAILABLE", "TOTP no está disponible."
-        ) from None
+        raise ErrorAplicacion(503, "TOTP_UNAVAILABLE", "TOTP no está disponible.") from None
 
 
 def cifrar_secreto(cuenta_id: int, secreto: str) -> bytes:
@@ -28,9 +26,7 @@ def cifrar_secreto(cuenta_id: int, secreto: str) -> bytes:
 
 def descifrar_secreto(factor: FactorTotp) -> str:
     try:
-        cuenta, secreto = (
-            _cifrado().decrypt(factor.secreto_cifrado).decode("ascii").split(":", 1)
-        )
+        cuenta, secreto = _cifrado().decrypt(factor.secreto_cifrado).decode("ascii").split(":", 1)
         if cuenta == str(factor.cuenta_id):
             return secreto
     except (InvalidToken, ValueError):
@@ -56,6 +52,4 @@ def actualizar(session: Session, factor: FactorTotp, **cambios: object) -> None:
         .values(**cambios, version=FactorTotp.version + 1)
     )
     if resultado.rowcount != 1:
-        raise ErrorAplicacion(
-            409, "TOTP_STATE_CHANGED", "El estado TOTP cambió. Reintenta."
-        )
+        raise ErrorAplicacion(409, "TOTP_STATE_CHANGED", "El estado TOTP cambió. Reintenta.")

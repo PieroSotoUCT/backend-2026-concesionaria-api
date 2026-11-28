@@ -25,7 +25,8 @@ def _recrear(sqlite_autoincrement: bool) -> None:
             try:
                 for tabla in ("reservas", "vehiculos", "clientes", "sucursales"):
                     with op.batch_alter_table(
-                        tabla, recreate="always",
+                        tabla,
+                        recreate="always",
                         table_kwargs={"sqlite_autoincrement": sqlite_autoincrement},
                     ):
                         pass

@@ -19,6 +19,7 @@ engine = create_engine(
 
 
 if engine.dialect.name == "sqlite":
+
     @event.listens_for(engine, "connect")
     def _activar_claves_foraneas(dbapi_connection, _connection_record) -> None:
         cursor = dbapi_connection.cursor()

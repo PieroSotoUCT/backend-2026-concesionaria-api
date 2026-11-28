@@ -42,15 +42,11 @@ def _hash_token(token: str) -> str:
 
 
 def _desafio_invalido() -> ErrorAplicacion:
-    return ErrorAplicacion(
-        401, "TOTP_CHALLENGE_INVALID", "El desafío TOTP no es válido."
-    )
+    return ErrorAplicacion(401, "TOTP_CHALLENGE_INVALID", "El desafío TOTP no es válido.")
 
 
 def _limite_intentos() -> ErrorAplicacion:
-    return ErrorAplicacion(
-        429, "TOTP_ATTEMPTS_EXCEEDED", "Se alcanzó el límite de intentos TOTP."
-    )
+    return ErrorAplicacion(429, "TOTP_ATTEMPTS_EXCEEDED", "Se alcanzó el límite de intentos TOTP.")
 
 
 class ServicioTotp:
@@ -121,10 +117,7 @@ class ServicioTotp:
                 raise ErrorAplicacion(
                     403, "TOTP_NOT_ENROLLED", "La cuenta requiere activación TOTP."
                 )
-            if (
-                factor.ventana_hasta > ahora
-                and factor.intentos_fallidos >= MAX_INTENTOS
-            ):
+            if factor.ventana_hasta > ahora and factor.intentos_fallidos >= MAX_INTENTOS:
                 raise _limite_intentos()
             repositorio.actualizar(
                 session,
@@ -138,23 +131,17 @@ class ServicioTotp:
         """Devuelve el ID de cuenta del intento consumido para la emisión de sesión."""
         return self._verificar(token, codigo, activacion_cuenta=None)
 
-    def _verificar(
-        self, token: str, codigo: str, *, activacion_cuenta: int | None
-    ) -> int:
+    def _verificar(self, token: str, codigo: str, *, activacion_cuenta: int | None) -> int:
         ahora = int(self._reloj())
         huella = _hash_token(token)
         with SessionLocal.begin() as session:
-            factor = session.scalar(
-                select(FactorTotp).where(FactorTotp.desafio_hash == huella)
-            )
+            factor = session.scalar(select(FactorTotp).where(FactorTotp.desafio_hash == huella))
             if factor is None or factor.vence_en is None or factor.vence_en <= ahora:
                 raise _desafio_invalido()
             if activacion_cuenta is None:
                 if factor.ultimo_paso is None:
                     raise _desafio_invalido()
-            elif (
-                factor.ultimo_paso is not None or factor.cuenta_id != activacion_cuenta
-            ):
+            elif factor.ultimo_paso is not None or factor.cuenta_id != activacion_cuenta:
                 raise _desafio_invalido()
 
             ventana_activa = factor.ventana_hasta > ahora
@@ -163,9 +150,7 @@ class ServicioTotp:
                 raise _limite_intentos()
 
             paso = paso_valido(repositorio.descifrar_secreto(factor), codigo, ahora)
-            if paso is not None and (
-                factor.ultimo_paso is None or paso > factor.ultimo_paso
-            ):
+            if paso is not None and (factor.ultimo_paso is None or paso > factor.ultimo_paso):
                 repositorio.actualizar(
                     session,
                     factor,
@@ -182,9 +167,7 @@ class ServicioTotp:
                 session,
                 factor,
                 intentos_fallidos=fallos,
-                ventana_hasta=factor.ventana_hasta
-                if ventana_activa
-                else ahora + VENTANA_INTENTOS,
+                ventana_hasta=factor.ventana_hasta if ventana_activa else ahora + VENTANA_INTENTOS,
             )
         # El intento se confirma antes de responder con un error de autenticación.
         if fallos >= MAX_INTENTOS:
