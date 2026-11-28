@@ -12,3 +12,7 @@ __pycache__/
 [Pp]rompt*.md
 [Pp]romt*.md
 [Rr]ubrica*.md
+
+.coverage.*
+coverage.xml
+.ruff_cache/

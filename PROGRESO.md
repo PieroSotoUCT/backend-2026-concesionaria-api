@@ -54,3 +54,9 @@ antes de integrar los cambios de autenticación.
 
 El servicio interno de activación y desafío TOTP está implementado. Su
 configuración, pruebas y puntos de conexión están en [docs/totp.md](docs/totp.md).
+
+### Contenedores y calidad (Piero Soto)
+
+La rama incluye la imagen de la API, Compose con PostgreSQL 17 y Adminer, y el workflow de verificación para PR y main. Se comprobó el arranque desde un volumen vacío, las migraciones, la consulta HTTP y la persistencia después de recrear la API. Las 62 pruebas pasaron en Linux, con 91,37 % de cobertura de líneas sobre app. En Windows pasaron las 62 pruebas y la medición fue de 80,39 %. El reporte de referencia del pipeline se genera en Linux.
+
+Quedan por integrar las rutas de autenticación y sesiones, los permisos del inventario y sus pruebas E2E. La ejecución en GitHub Actions, la publicación de la imagen en GHCR, la promoción a Kubero y la evidencia institucional siguen pendientes.

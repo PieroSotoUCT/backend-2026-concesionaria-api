@@ -1,0 +1,9 @@
+[run]
+source = app
+patch = subprocess
+sigterm = true
+parallel = true
+
+[report]
+fail_under = 85
+precision = 2
