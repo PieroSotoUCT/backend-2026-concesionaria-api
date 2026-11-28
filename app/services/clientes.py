@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db import SessionLocal, initialize_database
 from app.errores import ErrorAplicacion
-from app.models import Cliente
+from app.models import AuthPrincipal, Cliente
 from app.repositories import clientes as repositorio_clientes
 from app.schemas.clientes import ClienteCrear
 
@@ -37,7 +37,11 @@ def _es_rut_duplicado(error: IntegrityError) -> bool:
     return "unique constraint failed" in mensaje and "clientes.rut" in mensaje
 
 
-def crear_cliente(entrada: ClienteCrear) -> dict[str, object]:
+def crear_cliente(
+    entrada: ClienteCrear,
+    *,
+    contrasena_hash: str | None = None,
+) -> dict[str, object]:
     """Valida las reglas de negocio y registra un cliente."""
     rut = _normalizar_rut(entrada.rut)
 
@@ -65,10 +69,13 @@ def crear_cliente(entrada: ClienteCrear) -> dict[str, object]:
                 correo=str(entrada.correo),
                 telefono=entrada.telefono,
                 direccion=entrada.direccion,
+                contrasena_hash=contrasena_hash,
             )
 
             repositorio_clientes.guardar(session, cliente)
             session.flush()
+            if contrasena_hash is not None:
+                session.add(AuthPrincipal(tipo="cliente", principal_id=cliente.id))
 
             return _registro(cliente)
 

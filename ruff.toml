@@ -1,0 +1,12 @@
+target-version = "py310"
+line-length = 100
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# Estos módulos configuran la BD temporal antes de importar la aplicación.
+"tests/test_clientes.py" = ["E402"]
+"tests/test_sucursales.py" = ["E402"]
+"tests/test_reservas.py" = ["E402"]
+"tests/test_orm_integracion.py" = ["E402"]

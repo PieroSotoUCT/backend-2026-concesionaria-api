@@ -353,3 +353,13 @@ La documentación de módulos y diagramas fue actualizada y el trabajo se public
 La responsabilidad individual de implementación de Gabriel está completada. Las verificaciones pendientes y la integración general deben distinguirse de las actividades de desarrollo ya finalizadas.
 
 La implementación de vehículos, reservas y componentes compartidos corresponde a sus respectivos responsables.
+
+## Integracion de autenticacion
+
+Contrato vigente: `/auth/registro` incorpora credenciales del cliente y
+`/auth/login` emite una sesion solo tras validar RUT y contrasena. Para el
+proceso de recuperacion de cliente, el servicio compartido ofrece
+`restablecer_contrasena_cliente(cliente_id, nueva_contrasena)`: debe llamarse
+solo despues de validar el mecanismo de recuperacion; invalida versiones de
+access y todas las familias refresh del cliente. El contrato completo esta en
+[`autenticacion-sesiones.md`](autenticacion-sesiones.md).

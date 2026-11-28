@@ -185,3 +185,13 @@ Uvicorn sin repetir el seeder. El detalle está en
 `docs/evidencias-pruebas.md`. Se actualizaron README y PROGRESO para reflejar
 el estado integrado. Las notas anteriores de este archivo conservan el estado
 histórico de cada etapa.
+
+## Integracion de sesiones y E2E de inventario
+
+El punto de integracion para personal es
+`emitir_sesion_personal_tras_mfa(personal_id, permisos)`. Debe invocarse
+unicamente despues de que el flujo de Piero valide el segundo factor; esta
+funcion no sustituye ni implementa el autenticador MFA. `GET /vehiculos`
+requiere `inventario:leer`; las escrituras requieren `inventario:escribir`.
+El contrato y el comando E2E estan en
+[`autenticacion-sesiones.md`](autenticacion-sesiones.md).

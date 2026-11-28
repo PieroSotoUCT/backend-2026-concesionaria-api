@@ -14,26 +14,30 @@ def _recrear(sqlite_autoincrement: bool) -> None:
     if conexion.dialect.name != "sqlite":
         return
 
-    # SQLite necesita desactivar FK antes de recrear tablas referenciadas.
-    conexion.exec_driver_sql("PRAGMA foreign_keys=OFF")
-    if conexion.exec_driver_sql("PRAGMA foreign_keys").scalar() != 0:
-        raise RuntimeError("No se pudo desactivar foreign_keys para la migracion")
-    try:
-        for tabla in ("reservas", "vehiculos", "clientes", "sucursales"):
-            with op.batch_alter_table(
-                tabla, recreate="always",
-                table_kwargs={"sqlite_autoincrement": sqlite_autoincrement},
-            ):
-                pass
-    except BaseException:
-        conexion.rollback()
-        raise
-    else:
-        conexion.commit()
-    finally:
-        conexion.exec_driver_sql("PRAGMA foreign_keys=ON")
-    if conexion.exec_driver_sql("PRAGMA foreign_keys").scalar() != 1:
-        raise RuntimeError("No se pudo reactivar foreign_keys tras la migracion")
+    # Alembic conserva el control de su transacción y del sello de revisión.
+    # SQLite solo permite cambiar foreign_keys fuera de una transacción.
+    with op.get_context().autocommit_block():
+        conexion.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        try:
+            if conexion.exec_driver_sql("PRAGMA foreign_keys").scalar() != 0:
+                raise RuntimeError("No se pudo desactivar foreign_keys para la migracion")
+            conexion.exec_driver_sql("BEGIN")
+            try:
+                for tabla in ("reservas", "vehiculos", "clientes", "sucursales"):
+                    with op.batch_alter_table(
+                        tabla,
+                        recreate="always",
+                        table_kwargs={"sqlite_autoincrement": sqlite_autoincrement},
+                    ):
+                        pass
+                conexion.exec_driver_sql("COMMIT")
+            except BaseException:
+                conexion.exec_driver_sql("ROLLBACK")
+                raise
+        finally:
+            conexion.exec_driver_sql("PRAGMA foreign_keys=ON")
+        if conexion.exec_driver_sql("PRAGMA foreign_keys").scalar() != 1:
+            raise RuntimeError("No se pudo reactivar foreign_keys tras la migracion")
 
 
 def upgrade() -> None:

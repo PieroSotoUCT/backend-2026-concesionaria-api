@@ -1,19 +1,18 @@
 """Pruebas de vehiculos con fixtures ORM sobre SQLite temporal."""
 
 import json
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import time
 import unittest
+from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from tests.soporte_bd import entorno_base_temporal
-
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -22,6 +21,7 @@ import json
 from datetime import date, timedelta
 from app.db import SessionLocal
 from app.models import Cliente, Reserva, Sucursal, Vehiculo
+from app.services.autenticacion import emitir_sesion_personal_tras_mfa
 with SessionLocal.begin() as session:
     sucursales = [
         Sucursal(nombre='Centro', direccion='A', ciudad='Temuco',
@@ -53,8 +53,12 @@ with SessionLocal.begin() as session:
             fecha_vencimiento=date.today() + timedelta(days=7),
             monto_reserva=100, estado='activa'),
     ])
-    print(json.dumps({'sucursales': [s.id for s in sucursales],
-                      'vehiculos': [v.id for v in vehiculos]}))
+tokens = emitir_sesion_personal_tras_mfa(
+    1, {'inventario:leer', 'inventario:escribir'}
+)
+print(json.dumps({'sucursales': [s.id for s in sucursales],
+                  'vehiculos': [v.id for v in vehiculos],
+                  'token': tokens.access_token}))
 """
 
 
@@ -64,23 +68,45 @@ class PruebasVehiculosHTTP(unittest.TestCase):
         temporal = entorno_base_temporal()
         entorno, _ruta = temporal.__enter__()
         cls.addClassCleanup(temporal.__exit__, None, None, None)
-        subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"],
-                       cwd=RAIZ, env=entorno, check=True, capture_output=True, text=True)
-        sembrado = subprocess.run([sys.executable, "-c", SEMBRAR],
-                                 cwd=RAIZ, env=entorno, check=True,
-                                 capture_output=True, text=True)
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            cwd=RAIZ,
+            env=entorno,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        sembrado = subprocess.run(
+            [sys.executable, "-c", SEMBRAR],
+            cwd=RAIZ,
+            env=entorno,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
         ids = json.loads(sembrado.stdout)
         cls.sucursal_1, cls.sucursal_2 = ids["sucursales"]
         cls.iniciales = ids["vehiculos"]
+        cls.token = ids["token"]
         with socket.socket() as conexion:
             conexion.bind(("127.0.0.1", 0))
             puerto = conexion.getsockname()[1]
         cls.url = f"http://127.0.0.1:{puerto}"
         cls.proceso = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
-             "--port", str(puerto)],
-            cwd=RAIZ, env=entorno,
-            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "app.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(puerto),
+            ],
+            cwd=RAIZ,
+            env=entorno,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.STDOUT,
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
         cls.addClassCleanup(cls.detener_servidor)
@@ -102,8 +128,15 @@ class PruebasVehiculosHTTP(unittest.TestCase):
 
     def solicitar(self, metodo: str, ruta: str, cuerpo: Any = None) -> tuple[int, Any]:
         contenido = json.dumps(cuerpo).encode() if cuerpo is not None else None
-        solicitud = Request(self.url + ruta, data=contenido, method=metodo,
-                            headers={"Content-Type": "application/json"})
+        solicitud = Request(
+            self.url + ruta,
+            data=contenido,
+            method=metodo,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.token}",
+            },
+        )
         try:
             respuesta = urlopen(solicitud, timeout=5)
         except HTTPError as error:
@@ -117,8 +150,13 @@ class PruebasVehiculosHTTP(unittest.TestCase):
 
     def crear(self, **cambios):
         entrada = {
-            "marca": "Toyota", "modelo": "Yaris", "anio": 2022, "precio": 10000000,
-            "kilometraje": 10000, "transmision": "manual", "condicion": "usado",
+            "marca": "Toyota",
+            "modelo": "Yaris",
+            "anio": 2022,
+            "precio": 10000000,
+            "kilometraje": 10000,
+            "transmision": "manual",
+            "condicion": "usado",
             "sucursal_id": self.sucursal_1,
         }
         entrada.update(cambios)
@@ -135,9 +173,11 @@ class PruebasVehiculosHTTP(unittest.TestCase):
         estado, creado = self.crear()
         self.assertEqual(estado, 201)
         self.assertEqual(creado["estado"], "disponible")
-        ruta = f'/vehiculos/{creado["id"]}'
+        ruta = f"/vehiculos/{creado['id']}"
         self.assertEqual(self.solicitar("GET", ruta), (200, creado))
-        estado, actualizado = self.solicitar("PATCH", ruta, {"precio": 9000000, "sucursal_id": self.sucursal_2})
+        estado, actualizado = self.solicitar(
+            "PATCH", ruta, {"precio": 9000000, "sucursal_id": self.sucursal_2}
+        )
         self.assertEqual(estado, 200)
         self.assertEqual(actualizado, {**creado, "precio": 9000000, "sucursal_id": self.sucursal_2})
         self.assertEqual(self.solicitar("DELETE", ruta), (204, None))
@@ -148,9 +188,17 @@ class PruebasVehiculosHTTP(unittest.TestCase):
 
     def test_datos_invalidos_al_crear(self):
         _, antes = self.solicitar("GET", "/vehiculos")
-        for cambio in ({"id": 20}, {"estado": "vendido"}, {"precio": 0},
-                       {"precio": 12.5}, {"kilometraje": -1}, {"marca": "A"},
-                       {"anio": 1899}, {"transmision": "otra"}, {"sucursal_id": 0}):
+        for cambio in (
+            {"id": 20},
+            {"estado": "vendido"},
+            {"precio": 0},
+            {"precio": 12.5},
+            {"kilometraje": -1},
+            {"marca": "A"},
+            {"anio": 1899},
+            {"transmision": "otra"},
+            {"sucursal_id": 0},
+        ):
             with self.subTest(cambio=cambio):
                 self.comprobar_error(self.crear(**cambio), 422)
         self.assertEqual(self.solicitar("GET", "/vehiculos"), (200, antes))
@@ -158,15 +206,25 @@ class PruebasVehiculosHTTP(unittest.TestCase):
     def test_sucursal_inexistente_y_patch_atomico(self):
         self.comprobar_error(self.crear(sucursal_id=999999), 404)
         _, creado = self.crear()
-        ruta = f'/vehiculos/{creado["id"]}'
-        self.comprobar_error(self.solicitar("PATCH", ruta, {"sucursal_id": 999999, "precio": 1}), 404)
+        ruta = f"/vehiculos/{creado['id']}"
+        self.comprobar_error(
+            self.solicitar("PATCH", ruta, {"sucursal_id": 999999, "precio": 1}), 404
+        )
         self.assertEqual(self.solicitar("GET", ruta), (200, creado))
 
     def test_patch_nulos_vacio_e_id(self):
         _, creado = self.crear()
-        ruta = f'/vehiculos/{creado["id"]}'
-        for cambio in ({}, {"precio": None}, {"marca": None}, {"estado": None}, {"id": 2},
-                       {"precio": 12.5}, {"precio": -1}, {"marca": "A"}):
+        ruta = f"/vehiculos/{creado['id']}"
+        for cambio in (
+            {},
+            {"precio": None},
+            {"marca": None},
+            {"estado": None},
+            {"id": 2},
+            {"precio": 12.5},
+            {"precio": -1},
+            {"marca": "A"},
+        ):
             with self.subTest(cambio=cambio):
                 self.comprobar_error(self.solicitar("PATCH", ruta, cambio), 422)
         self.assertEqual(self.solicitar("GET", ruta), (200, creado))
@@ -188,10 +246,12 @@ class PruebasVehiculosHTTP(unittest.TestCase):
 
     def test_venta_y_estado_final(self):
         _, creado = self.crear()
-        ruta = f'/vehiculos/{creado["id"]}'
+        ruta = f"/vehiculos/{creado['id']}"
         self.comprobar_error(self.solicitar("PATCH", ruta, {"estado": "reservado"}), 400)
-        self.assertEqual(self.solicitar("PATCH", ruta, {"estado": "vendido"}),
-                         (200, {**creado, "estado": "vendido"}))
+        self.assertEqual(
+            self.solicitar("PATCH", ruta, {"estado": "vendido"}),
+            (200, {**creado, "estado": "vendido"}),
+        )
         self.comprobar_error(self.solicitar("PATCH", ruta, {"estado": "disponible"}), 400)
         self.comprobar_error(self.solicitar("PATCH", ruta, {"estado": "vendido"}), 409)
 
@@ -200,7 +260,9 @@ class PruebasVehiculosHTTP(unittest.TestCase):
             for id, esperado in (("0", 422), ("abc", 422), ("999999", 404)):
                 with self.subTest(metodo=metodo, id=id):
                     cuerpo = {"precio": 1000} if metodo == "PATCH" else None
-                    self.comprobar_error(self.solicitar(metodo, f"/vehiculos/{id}", cuerpo), esperado)
+                    self.comprobar_error(
+                        self.solicitar(metodo, f"/vehiculos/{id}", cuerpo), esperado
+                    )
 
     def test_listado_y_openapi(self):
         estado, lista = self.solicitar("GET", "/vehiculos")
@@ -214,18 +276,36 @@ class PruebasVehiculosHTTP(unittest.TestCase):
         self.assertEqual(estado, 200)
         self.assertEqual(set(esquema["paths"]["/vehiculos"]), {"get", "post"})
         self.assertEqual(set(esquema["paths"]["/vehiculos/{id}"]), {"get", "patch", "delete"})
-        referencia = esquema["paths"]["/vehiculos"]["post"]["responses"]["422"]["content"]["application/json"]["schema"]["$ref"]
+        referencia = esquema["paths"]["/vehiculos"]["post"]["responses"]["422"]["content"][
+            "application/json"
+        ]["schema"]["$ref"]
         self.assertTrue(referencia.endswith("/ErrorRespuesta"))
-        self.assertNotIn("content", esquema["paths"]["/vehiculos/{id}"]["delete"]["responses"]["204"])
+        self.assertNotIn(
+            "content", esquema["paths"]["/vehiculos/{id}"]["delete"]["responses"]["204"]
+        )
         propiedades = esquema["components"]["schemas"]["VehiculoActualizar"]["properties"]
         for propiedad in propiedades.values():
             self.assertNotIn('"type": "null"', json.dumps(propiedad))
         consulta = esquema["paths"]["/vehiculos"]["get"]
-        self.assertEqual({p["name"] for p in consulta["parameters"]}, {
-            "marca", "estado", "sucursal_id", "precio_min", "precio_max",
-            "ordenar_por", "direccion", "pagina", "limite",
-        })
-        self.assertTrue(consulta["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith("/VehiculosPaginados"))
+        self.assertEqual(
+            {p["name"] for p in consulta["parameters"]},
+            {
+                "marca",
+                "estado",
+                "sucursal_id",
+                "precio_min",
+                "precio_max",
+                "ordenar_por",
+                "direccion",
+                "pagina",
+                "limite",
+            },
+        )
+        self.assertTrue(
+            consulta["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith(
+                "/VehiculosPaginados"
+            )
+        )
 
     def test_filtros_orden_y_paginacion_combinados(self):
         ids = []
@@ -236,25 +316,45 @@ class PruebasVehiculosHTTP(unittest.TestCase):
             ("D4", 500, 2024, 0, self.sucursal_2),
             ("E5", 900, 2023, 10, self.sucursal_1),
         ):
-            estado, creado = self.crear(marca="Consulta", modelo=modelo, precio=precio,
-                                        anio=anio, kilometraje=km, sucursal_id=sucursal)
+            estado, creado = self.crear(
+                marca="Consulta",
+                modelo=modelo,
+                precio=precio,
+                anio=anio,
+                kilometraje=km,
+                sucursal_id=sucursal,
+            )
             self.assertEqual(estado, 201)
             ids.append(creado["id"])
-        self.assertEqual(self.solicitar("PATCH", f"/vehiculos/{ids[4]}", {"estado": "vendido"})[0], 200)
-        parametros = {"marca": "  cOnSuLtA  ", "estado": "disponible", "sucursal_id": self.sucursal_2,
-                      "precio_min": 200, "precio_max": 500, "ordenar_por": "precio",
-                      "direccion": "desc", "pagina": 2, "limite": 2}
+        self.assertEqual(
+            self.solicitar("PATCH", f"/vehiculos/{ids[4]}", {"estado": "vendido"})[0], 200
+        )
+        parametros = {
+            "marca": "  cOnSuLtA  ",
+            "estado": "disponible",
+            "sucursal_id": self.sucursal_2,
+            "precio_min": 200,
+            "precio_max": 500,
+            "ordenar_por": "precio",
+            "direccion": "desc",
+            "pagina": 2,
+            "limite": 2,
+        }
         estado, pagina = self.solicitar("GET", "/vehiculos?" + urlencode(parametros))
         self.assertEqual(estado, 200)
         self.assertEqual([v["id"] for v in pagina["items"]], [ids[2]])
-        self.assertEqual({k: v for k, v in pagina.items() if k != "items"},
-                         {"total": 3, "pagina": 2, "limite": 2, "total_paginas": 2})
+        self.assertEqual(
+            {k: v for k, v in pagina.items() if k != "items"},
+            {"total": 3, "pagina": 2, "limite": 2, "total_paginas": 2},
+        )
         parametros["pagina"] = 1
         _, primera = self.solicitar("GET", "/vehiculos?" + urlencode(parametros))
         self.assertEqual([v["id"] for v in primera["items"]], [ids[3], ids[1]])
         parametros["pagina"] = 99
         _, fuera = self.solicitar("GET", "/vehiculos?" + urlencode(parametros))
-        self.assertEqual(fuera, {"items": [], "total": 3, "pagina": 99, "limite": 2, "total_paginas": 2})
+        self.assertEqual(
+            fuera, {"items": [], "total": 3, "pagina": 99, "limite": 2, "total_paginas": 2}
+        )
 
         ordenes = {
             ("precio", "asc"): [0, 1, 2, 3, 4],
@@ -266,13 +366,17 @@ class PruebasVehiculosHTTP(unittest.TestCase):
         }
         for (campo, direccion), indices in ordenes.items():
             with self.subTest(campo=campo, direccion=direccion):
-                query = urlencode({"marca": "Consulta", "ordenar_por": campo, "direccion": direccion})
+                query = urlencode(
+                    {"marca": "Consulta", "ordenar_por": campo, "direccion": direccion}
+                )
                 estado, pagina = self.solicitar("GET", "/vehiculos?" + query)
                 self.assertEqual(estado, 200)
                 self.assertEqual([v["id"] for v in pagina["items"]], [ids[i] for i in indices])
         _, vendidos = self.solicitar("GET", "/vehiculos?marca=Consulta&estado=vendido")
         self.assertEqual([v["id"] for v in vendidos["items"]], [ids[4]])
-        _, iguales = self.solicitar("GET", "/vehiculos?marca=Consulta&precio_min=300&precio_max=300")
+        _, iguales = self.solicitar(
+            "GET", "/vehiculos?marca=Consulta&precio_min=300&precio_max=300"
+        )
         self.assertEqual([v["id"] for v in iguales["items"]], [ids[1], ids[2]])
         _, parcial = self.solicitar("GET", "/vehiculos?marca=Consul")
         self.assertEqual(parcial["total"], 0)
@@ -280,9 +384,10 @@ class PruebasVehiculosHTTP(unittest.TestCase):
     def test_consultas_sin_resultados_y_limites(self):
         for query in ("marca=MarcaInexistente", "sucursal_id=999999", "precio_max=0"):
             with self.subTest(query=query):
-                self.assertEqual(self.solicitar("GET", "/vehiculos?" + query),
-                                 (200, {"items": [], "total": 0, "pagina": 1,
-                                        "limite": 10, "total_paginas": 0}))
+                self.assertEqual(
+                    self.solicitar("GET", "/vehiculos?" + query),
+                    (200, {"items": [], "total": 0, "pagina": 1, "limite": 10, "total_paginas": 0}),
+                )
         estado, primera = self.solicitar("GET", "/vehiculos?limite=1")
         self.assertEqual(estado, 200)
         self.assertEqual(len(primera["items"]), 1)
@@ -293,10 +398,22 @@ class PruebasVehiculosHTTP(unittest.TestCase):
 
     def test_parametros_invalidos(self):
         for query in (
-            "pagina=0", "pagina=abc", "limite=0", "limite=101", "limite=1.5",
-            "direccion=otro", "ordenar_por=marca", "estado=otro", "sucursal_id=0",
-            "precio_min=-1", "precio_max=-1", "precio_min=10&precio_max=1",
-            "precio_min=1.5", "marca=", "marca=%20%20", "marcas=Toyota",
+            "pagina=0",
+            "pagina=abc",
+            "limite=0",
+            "limite=101",
+            "limite=1.5",
+            "direccion=otro",
+            "ordenar_por=marca",
+            "estado=otro",
+            "sucursal_id=0",
+            "precio_min=-1",
+            "precio_max=-1",
+            "precio_min=10&precio_max=1",
+            "precio_min=1.5",
+            "marca=",
+            "marca=%20%20",
+            "marcas=Toyota",
         ):
             with self.subTest(query=query):
                 self.comprobar_error(self.solicitar("GET", "/vehiculos?" + query), 422)
@@ -307,17 +424,25 @@ class PruebasReglasConORM(unittest.TestCase):
         with entorno_base_temporal() as (entorno, _ruta):
             migracion = subprocess.run(
                 [sys.executable, "-m", "alembic", "upgrade", "head"],
-                cwd=RAIZ, env=entorno, capture_output=True, text=True,
+                cwd=RAIZ,
+                env=entorno,
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(migracion.returncode, 0, migracion.stderr)
             resultado = subprocess.run(
                 [sys.executable, "-c", codigo],
-                cwd=RAIZ, env=entorno, capture_output=True, text=True,
+                cwd=RAIZ,
+                env=entorno,
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
 
     def test_reserva_activa_impide_venta_aunque_estado_sea_incoherente(self):
-        self.ejecutar_regla(SEMBRAR + """
+        self.ejecutar_regla(
+            SEMBRAR
+            + """
 from app.errores import ErrorAplicacion
 from app.schemas.vehiculo import VehiculoActualizar
 from app.services import vehiculos as servicio
@@ -335,10 +460,13 @@ else:
 with SessionLocal() as session:
     actual = session.get(Vehiculo, id_vehiculo)
     assert (actual.estado, actual.precio) == ('disponible', antes)
-""")
+"""
+        )
 
     def test_historial_vencido_tambien_impide_eliminar(self):
-        self.ejecutar_regla(SEMBRAR + """
+        self.ejecutar_regla(
+            SEMBRAR
+            + """
 from app.errores import ErrorAplicacion
 from app.services import vehiculos as servicio
 id_vehiculo = vehiculos[1].id
@@ -352,7 +480,8 @@ else:
     raise AssertionError('Se elimino un vehiculo con historial')
 with SessionLocal() as session:
     assert session.get(Vehiculo, id_vehiculo) is not None
-""")
+"""
+        )
 
     def test_consulta_no_expone_registro_mutable_y_lista_vacia(self):
         self.ejecutar_regla("""

@@ -5,14 +5,17 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.errores import ErrorAplicacion, cuerpo_error
-from app.routers.reservas import router as router_reservas
-from app.routers.vehiculos import router as router_vehiculos
+from app.routers.autenticacion import router as router_autenticacion
 from app.routers.clientes import router as router_clientes
+from app.routers.reservas import router as router_reservas
 from app.routers.sucursales import router as router_sucursales
+from app.routers.vehiculos import router as router_vehiculos
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -28,6 +31,18 @@ app = FastAPI(
     description="Proyecto academico con persistencia SQLAlchemy y migraciones Alembic.",
     version="0.1.0",
     lifespan=lifespan,
+)
+_origenes_cors = [
+    origen.strip().rstrip("/")
+    for origen in os.getenv("CONCESIONARIA_CORS_ORIGINS", "").split(",")
+    if origen.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_origenes_cors,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
 )
 
 
@@ -71,6 +86,7 @@ def manejar_http(_solicitud: Request, error: StarletteHTTPException) -> JSONResp
 
 app.include_router(router_vehiculos)
 app.include_router(router_reservas)
+app.include_router(router_autenticacion)
 app.include_router(router_clientes)
 app.include_router(router_sucursales)
 

@@ -17,9 +17,7 @@ def cargar_datos_demo() -> None:
         entidades = (Sucursal, Cliente, Vehiculo, Reserva)
 
         if any(session.query(entidad).first() for entidad in entidades):
-            raise RuntimeError(
-                "Los datos demo requieren una base de datos completamente vacía."
-            )
+            raise RuntimeError("Los datos demo requieren una base de datos completamente vacía.")
 
         sucursales = [
             Sucursal(

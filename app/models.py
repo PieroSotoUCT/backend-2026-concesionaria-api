@@ -1,8 +1,19 @@
 """Modelos ORM de las entidades de la concesionaria."""
 
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import Date, ForeignKey, Integer, String
+from sqlalchemy import (
+    BigInteger,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -31,7 +42,34 @@ class Cliente(Base):
     correo: Mapped[str] = mapped_column(String(254), nullable=False)
     telefono: Mapped[str] = mapped_column(String(30), nullable=False)
     direccion: Mapped[str] = mapped_column(String(200), nullable=False)
+    contrasena_hash: Mapped[str | None] = mapped_column(String(256), nullable=True)
     reservas: Mapped[list["Reserva"]] = relationship(back_populates="cliente")
+
+
+class AuthPrincipal(Base):
+    __tablename__ = "auth_principals"
+    __table_args__ = (UniqueConstraint("tipo", "principal_id", name="uq_auth_principal_tipo_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(20), nullable=False)
+    principal_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class RefreshSession(Base):
+    __tablename__ = "refresh_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    family_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    principal_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    principal_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    permissions_json: Mapped[str] = mapped_column(String(500), nullable=False, default="[]")
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    csrf_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class Vehiculo(Base):
@@ -54,7 +92,16 @@ class Vehiculo(Base):
 
 class Reserva(Base):
     __tablename__ = "reservas"
-    __table_args__ = {"sqlite_autoincrement": True}
+    __table_args__ = (
+        Index(
+            "uq_reserva_activa_vehiculo",
+            "vehiculo_id",
+            unique=True,
+            sqlite_where=text("estado = 'activa'"),
+            postgresql_where=text("estado = 'activa'"),
+        ),
+        {"sqlite_autoincrement": True},
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     cliente_id: Mapped[int] = mapped_column(ForeignKey("clientes.id"), nullable=False)
@@ -65,3 +112,16 @@ class Reserva(Base):
     estado: Mapped[str] = mapped_column(String(20), nullable=False)
     cliente: Mapped[Cliente] = relationship(back_populates="reservas")
     vehiculo: Mapped[Vehiculo] = relationship(back_populates="reservas")
+
+
+class FactorTotp(Base):
+    __tablename__ = "factores_totp"
+
+    cuenta_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    secreto_cifrado: Mapped[bytes] = mapped_column(LargeBinary)
+    ultimo_paso: Mapped[int | None] = mapped_column(BigInteger)
+    desafio_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    vence_en: Mapped[int | None] = mapped_column(BigInteger)
+    intentos_fallidos: Mapped[int] = mapped_column(Integer, default=0)
+    ventana_hasta: Mapped[int] = mapped_column(BigInteger, default=0)
+    version: Mapped[int] = mapped_column(Integer, default=0)

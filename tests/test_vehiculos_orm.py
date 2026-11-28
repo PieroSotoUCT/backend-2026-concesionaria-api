@@ -14,16 +14,26 @@ from urllib.request import Request, urlopen
 
 from tests.soporte_bd import entorno_base_temporal
 
-
 RAIZ = Path(__file__).resolve().parents[1]
+TOKEN: str | None = None
 
 
 def solicitar(
-    url: str, metodo: str, ruta: str, datos: dict[str, Any] | None = None,
+    url: str,
+    metodo: str,
+    ruta: str,
+    datos: dict[str, Any] | None = None,
 ) -> tuple[int, object | None]:
     cuerpo = json.dumps(datos).encode() if datos is not None else None
-    peticion = Request(url + ruta, data=cuerpo, method=metodo,
-                       headers={"Content-Type": "application/json"})
+    peticion = Request(
+        url + ruta,
+        data=cuerpo,
+        method=metodo,
+        headers={
+            "Content-Type": "application/json",
+            **({"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}),
+        },
+    )
     try:
         respuesta = urlopen(peticion, timeout=5)
     except HTTPError as error:
@@ -37,7 +47,10 @@ def solicitar(
 
 
 def solicitar_json(
-    url: str, metodo: str, ruta: str, datos: dict[str, Any] | None = None,
+    url: str,
+    metodo: str,
+    ruta: str,
+    datos: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     estado, cuerpo = solicitar(url, metodo, ruta, datos)
     if not isinstance(cuerpo, dict):
@@ -48,8 +61,14 @@ def solicitar_json(
 class PruebasVehiculosORM(unittest.TestCase):
     def test_error_vehiculo_revierte_vencimiento(self):
         with entorno_base_temporal() as (entorno, _ruta):
-            subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"],
-                           cwd=RAIZ, env=entorno, check=True, capture_output=True, text=True)
+            subprocess.run(
+                [sys.executable, "-m", "alembic", "upgrade", "head"],
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
             comprobar = """
 from datetime import date, timedelta
 from app.db import SessionLocal
@@ -84,18 +103,31 @@ with SessionLocal() as session:
     assert session.get(Reserva, reserva_id).estado == 'activa'
     assert session.get(Vehiculo, vehiculo_id).estado == 'reservado'
 """
-            subprocess.run([sys.executable, "-c", comprobar], cwd=RAIZ,
-                           env=entorno, check=True, capture_output=True, text=True)
+            subprocess.run(
+                [sys.executable, "-c", comprobar],
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
 
     def test_crud_consulta_reglas_y_vencimiento(self):
         with entorno_base_temporal() as (entorno, _ruta):
-            subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"],
-                           cwd=RAIZ, env=entorno, check=True, capture_output=True, text=True)
+            subprocess.run(
+                [sys.executable, "-m", "alembic", "upgrade", "head"],
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
             sembrado = """
 import json
 from datetime import date, timedelta
 from app.db import SessionLocal
 from app.models import Cliente, Reserva, Sucursal, Vehiculo
+from app.services.autenticacion import emitir_sesion_personal_tras_mfa
 with SessionLocal.begin() as session:
     a = Sucursal(nombre='Centro', direccion='A', ciudad='Temuco',
                  telefono='1', horario_atencion='9-18')
@@ -124,13 +156,24 @@ with SessionLocal.begin() as session:
         session.add(Reserva(cliente=cliente, vehiculo=vehiculo,
             fecha_reserva=date.today() - timedelta(days=2),
             fecha_vencimiento=fecha, monto_reserva=10, estado=estado))
-    print(json.dumps({'sucursales': [a.id, b.id],
-                      'vehiculos': [v.id for v in vehiculos]}))
+token = emitir_sesion_personal_tras_mfa(
+    1, {'inventario:leer', 'inventario:escribir'}
+).access_token
+print(json.dumps({'sucursales': [a.id, b.id],
+                  'vehiculos': [v.id for v in vehiculos],
+                  'token': token}))
 """
-            salida = subprocess.run([sys.executable, "-c", sembrado],
-                                    cwd=RAIZ, env=entorno, check=True,
-                                    capture_output=True, text=True)
+            salida = subprocess.run(
+                [sys.executable, "-c", sembrado],
+                cwd=RAIZ,
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
             ids = json.loads(salida.stdout)
+            global TOKEN
+            TOKEN = ids["token"]
             centro, sur = ids["sucursales"]
             libre, reservado, vencido, historial = ids["vehiculos"]
             with socket.socket() as conexion:
@@ -138,9 +181,20 @@ with SessionLocal.begin() as session:
                 puerto = conexion.getsockname()[1]
             url = f"http://127.0.0.1:{puerto}"
             proceso = subprocess.Popen(
-                [sys.executable, "-m", "uvicorn", "app.main:app", "--host",
-                 "127.0.0.1", "--port", str(puerto)], cwd=RAIZ, env=entorno,
-                stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+                [
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "app.main:app",
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    str(puerto),
+                ],
+                cwd=RAIZ,
+                env=entorno,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.STDOUT,
                 creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
             )
             try:
@@ -155,54 +209,90 @@ with SessionLocal.begin() as session:
                 else:
                     self.fail("El servidor no inicio a tiempo")
 
-                self.assertEqual(solicitar_json(url, "GET", f"/vehiculos/{vencido}")[1]["estado"],
-                                 "disponible")
-                parametros = urlencode({"marca": "  pRuEbA  ", "estado": "disponible",
-                    "sucursal_id": sur, "precio_min": 300, "precio_max": 500,
-                    "ordenar_por": "precio", "direccion": "desc", "pagina": 1,
-                    "limite": 2})
+                self.assertEqual(
+                    solicitar_json(url, "GET", f"/vehiculos/{vencido}")[1]["estado"], "disponible"
+                )
+                parametros = urlencode(
+                    {
+                        "marca": "  pRuEbA  ",
+                        "estado": "disponible",
+                        "sucursal_id": sur,
+                        "precio_min": 300,
+                        "precio_max": 500,
+                        "ordenar_por": "precio",
+                        "direccion": "desc",
+                        "pagina": 1,
+                        "limite": 2,
+                    }
+                )
                 estado, lista = solicitar_json(url, "GET", "/vehiculos?" + parametros)
                 self.assertEqual(estado, 200)
                 self.assertEqual([v["id"] for v in lista["items"]], [historial, vencido])
                 self.assertEqual(lista["total"], 2)
-                pagina_dos = urlencode({"marca": "Prueba", "estado": "disponible",
-                    "sucursal_id": sur, "precio_min": 300, "precio_max": 500,
-                    "ordenar_por": "precio", "direccion": "desc", "pagina": 2,
-                    "limite": 1})
+                pagina_dos = urlencode(
+                    {
+                        "marca": "Prueba",
+                        "estado": "disponible",
+                        "sucursal_id": sur,
+                        "precio_min": 300,
+                        "precio_max": 500,
+                        "ordenar_por": "precio",
+                        "direccion": "desc",
+                        "pagina": 2,
+                        "limite": 1,
+                    }
+                )
                 _, segunda = solicitar_json(url, "GET", "/vehiculos?" + pagina_dos)
                 self.assertEqual([v["id"] for v in segunda["items"]], [vencido])
                 self.assertEqual((segunda["total"], segunda["total_paginas"]), (2, 2))
-                self.assertEqual(solicitar(url, "PATCH", f"/vehiculos/{libre}",
-                    {"estado": "vendido"})[0], 200)
-                self.assertEqual(solicitar(url, "PATCH", f"/vehiculos/{libre}",
-                    {"estado": "disponible"})[0], 400)
+                self.assertEqual(
+                    solicitar(url, "PATCH", f"/vehiculos/{libre}", {"estado": "vendido"})[0], 200
+                )
+                self.assertEqual(
+                    solicitar(url, "PATCH", f"/vehiculos/{libre}", {"estado": "disponible"})[0], 400
+                )
 
-                nuevo = {"marca": "Toyota", "modelo": "Yaris", "anio": 2022,
-                    "precio": 10000000, "kilometraje": 10, "transmision": "manual",
-                    "condicion": "usado", "sucursal_id": centro}
-                self.assertEqual(solicitar(url, "POST", "/vehiculos", {**nuevo,
-                    "sucursal_id": 99999})[0], 404)
+                nuevo = {
+                    "marca": "Toyota",
+                    "modelo": "Yaris",
+                    "anio": 2022,
+                    "precio": 10000000,
+                    "kilometraje": 10,
+                    "transmision": "manual",
+                    "condicion": "usado",
+                    "sucursal_id": centro,
+                }
+                self.assertEqual(
+                    solicitar(url, "POST", "/vehiculos", {**nuevo, "sucursal_id": 99999})[0], 404
+                )
                 estado, creado = solicitar_json(url, "POST", "/vehiculos", nuevo)
                 self.assertEqual(estado, 201)
-                ruta = f'/vehiculos/{creado["id"]}'
+                ruta = f"/vehiculos/{creado['id']}"
                 self.assertEqual(solicitar(url, "GET", ruta), (200, creado))
-                self.assertEqual(solicitar_json(url, "PATCH", ruta, {"precio": 9000000})[1],
-                                 {**creado, "precio": 9000000})
-                error = solicitar_json(url, "PATCH", ruta,
-                                  {"precio": 1, "sucursal_id": 99999})
+                self.assertEqual(
+                    solicitar_json(url, "PATCH", ruta, {"precio": 9000000})[1],
+                    {**creado, "precio": 9000000},
+                )
+                error = solicitar_json(url, "PATCH", ruta, {"precio": 1, "sucursal_id": 99999})
                 self.assertEqual(error[0], 404)
                 self.assertEqual(set(error[1]["error"]), {"code", "message", "details"})
                 self.assertEqual(solicitar_json(url, "GET", ruta)[1]["precio"], 9000000)
-                self.assertEqual(solicitar(url, "PATCH", f"/vehiculos/{reservado}",
-                    {"estado": "vendido", "precio": 1})[0], 409)
-                self.assertEqual(solicitar_json(url, "GET", f"/vehiculos/{reservado}")[1]["precio"],
-                                 300)
+                self.assertEqual(
+                    solicitar(
+                        url, "PATCH", f"/vehiculos/{reservado}", {"estado": "vendido", "precio": 1}
+                    )[0],
+                    409,
+                )
+                self.assertEqual(
+                    solicitar_json(url, "GET", f"/vehiculos/{reservado}")[1]["precio"], 300
+                )
                 self.assertEqual(solicitar(url, "DELETE", f"/vehiculos/{historial}")[0], 409)
                 self.assertEqual(solicitar(url, "PATCH", ruta, {"estado": "vendido"})[0], 200)
                 self.assertEqual(solicitar(url, "DELETE", ruta), (204, None))
                 self.assertEqual(solicitar(url, "GET", ruta)[0], 404)
-                self.assertEqual(solicitar(url, "POST", "/vehiculos",
-                    {**nuevo, "precio": -1})[0], 422)
+                self.assertEqual(
+                    solicitar(url, "POST", "/vehiculos", {**nuevo, "precio": -1})[0], 422
+                )
             finally:
                 proceso.terminate()
                 proceso.wait(timeout=10)
