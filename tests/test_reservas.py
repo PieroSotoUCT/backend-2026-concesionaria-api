@@ -61,7 +61,7 @@ from datetime import date, timedelta
 import uvicorn
 from app.db import SessionLocal
 from app.main import app
-from app.models import AuthPrincipal, Cliente, Reserva, Sucursal, Vehiculo
+from app.models import AuthPrincipal, Cliente, Reserva, Sucursal, Usuario, Vehiculo
 from app.security import hash_password
 
 with SessionLocal.begin() as session:
@@ -70,10 +70,18 @@ with SessionLocal.begin() as session:
     cliente = Cliente(
         rut="1-9", nombre="Ana", correo="ana@example.com",
         telefono="1", direccion="A",
-        contrasena_hash=hash_password("contrasena-demo-segura"),
     )
     session.add_all([sucursal, cliente])
     session.flush()
+    session.add(
+        Usuario(
+            cliente_id=cliente.id,
+            correo=cliente.correo,
+            contrasena_hash=hash_password("contrasena-demo-segura"),
+            rol="cliente",
+            estado="activo",
+        )
+    )
     session.add(AuthPrincipal(tipo="cliente", principal_id=cliente.id))
     vehiculos = []
     for estado in ("disponible", "disponible", "reservado", "vendido"):
@@ -397,7 +405,9 @@ class PruebasReservasHTTP(unittest.TestCase):
                 time.sleep(0.1)
         else:
             raise RuntimeError("El servidor de pruebas no inicio a tiempo")
-        cls.token_cliente = iniciar_sesion_cliente("1-9", "contrasena-demo-segura").access_token
+        cls.token_cliente = iniciar_sesion_cliente(
+            "ana@example.com", "contrasena-demo-segura"
+        ).access_token
         cls.token_personal = emitir_sesion_personal_tras_mfa(
             1, {"inventario:leer", "inventario:escribir"}
         ).access_token

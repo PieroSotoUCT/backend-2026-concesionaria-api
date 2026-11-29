@@ -107,14 +107,17 @@ def registrar_cliente(
     return {"cliente": cliente, **sesion}
 
 
-@router.post("/login", summary="Iniciar sesion de cliente")
+@router.post("/login", summary="Iniciar sesion de cliente mediante correo")
 def iniciar_sesion(
     entrada: CredencialesCliente,
     request: Request,
     response: Response,
 ) -> dict[str, object]:
     _validar_origen(request)
-    tokens = servicio.iniciar_sesion_cliente(entrada.rut, entrada.contrasena)
+    tokens = servicio.iniciar_sesion_cliente(
+        str(entrada.correo),
+        entrada.contrasena,
+    )
     return _entregar_sesion(request, response, tokens)
 
 

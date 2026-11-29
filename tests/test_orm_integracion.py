@@ -33,7 +33,7 @@ subprocess.run(
 
 from app.db import SessionLocal, engine
 from app.errores import ErrorAplicacion
-from app.models import AuthPrincipal, Cliente, Reserva, Sucursal, Vehiculo
+from app.models import AuthPrincipal, Cliente, Reserva, Sucursal, Usuario, Vehiculo
 from app.repositories.datos import limpiar_base
 from app.schemas.reserva import ReservaCrear
 from app.security import hash_password
@@ -67,10 +67,18 @@ class PruebasORMIntegracion(unittest.TestCase):
                 correo="ana@example.com",
                 telefono="1",
                 direccion="A",
-                contrasena_hash=hash_password("contrasena-demo-segura"),
             )
             session.add_all([sucursal, cliente])
             session.flush()
+            session.add(
+                Usuario(
+                    cliente_id=cliente.id,
+                    correo=cliente.correo,
+                    contrasena_hash=hash_password("contrasena-demo-segura"),
+                    rol="cliente",
+                    estado="activo",
+                )
+            )
             session.add(AuthPrincipal(tipo="cliente", principal_id=cliente.id))
             vehiculo = Vehiculo(
                 marca="Toyota",
@@ -201,7 +209,7 @@ class PruebasORMIntegracion(unittest.TestCase):
             "fecha_vencimiento": (date.today() + timedelta(days=1)).isoformat(),
             "monto_reserva": 10,
         }
-        token = iniciar_sesion_cliente("1-9", "contrasena-demo-segura").access_token
+        token = iniciar_sesion_cliente("ana@example.com", "contrasena-demo-segura").access_token
         primer_proceso, primera_url = self._iniciar_api()
         try:
             status, creada = self._solicitar(

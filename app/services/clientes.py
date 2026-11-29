@@ -1,6 +1,7 @@
 """Operaciones transaccionales y reglas de negocio de clientes."""
 
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, initialize_database
 from app.errores import ErrorAplicacion
@@ -32,17 +33,38 @@ def _normalizar_rut(rut: str) -> str:
 
 
 def _es_rut_duplicado(error: IntegrityError) -> bool:
-    """Identifica una violación de unicidad de la columna RUT."""
+    """Identifica conflictos de unicidad de RUT en SQLite y PostgreSQL."""
     mensaje = str(error.orig).lower()
-    return "unique constraint failed" in mensaje and "clientes.rut" in mensaje
+
+    if "unique constraint failed" in mensaje and "clientes.rut" in mensaje:
+        return True
+
+    codigo = getattr(error.orig, "sqlstate", None)
+    diagnostico = getattr(error.orig, "diag", None)
+    restriccion = getattr(diagnostico, "constraint_name", None)
+
+    return codigo == "23505" and restriccion in {
+        "clientes_rut_key",
+        "uq_clientes_rut",
+    }
 
 
-def crear_cliente(
+def _error_rut_duplicado(rut: str) -> ErrorAplicacion:
+    """Construye el error común para un RUT duplicado."""
+    return ErrorAplicacion(
+        409,
+        "DUPLICATE_RESOURCE",
+        f"Ya existe un cliente registrado con el RUT {rut}.",
+    )
+
+
+def crear_cliente_en_sesion(
+    session: Session,
     entrada: ClienteCrear,
     *,
     contrasena_hash: str | None = None,
-) -> dict[str, object]:
-    """Valida las reglas de negocio y registra un cliente."""
+) -> Cliente:
+    """Registra un cliente dentro de una transacción externa."""
     rut = _normalizar_rut(entrada.rut)
 
     if not rut:
@@ -52,42 +74,59 @@ def crear_cliente(
             "El RUT del cliente no puede estar vacío.",
         )
 
+    cliente_existente = repositorio_clientes.buscar_por_rut(
+        session,
+        rut,
+    )
+
+    if cliente_existente is not None:
+        raise _error_rut_duplicado(rut)
+
+    cliente = Cliente(
+        rut=rut,
+        nombre=entrada.nombre,
+        correo=str(entrada.correo),
+        telefono=entrada.telefono,
+        direccion=entrada.direccion,
+        contrasena_hash=contrasena_hash,
+    )
+
+    repositorio_clientes.guardar(session, cliente)
+
     try:
-        with SessionLocal.begin() as session:
-            cliente_existente = repositorio_clientes.buscar_por_rut(session, rut)
-
-            if cliente_existente is not None:
-                raise ErrorAplicacion(
-                    409,
-                    "DUPLICATE_RESOURCE",
-                    f"Ya existe un cliente registrado con el RUT {rut}.",
-                )
-
-            cliente = Cliente(
-                rut=rut,
-                nombre=entrada.nombre,
-                correo=str(entrada.correo),
-                telefono=entrada.telefono,
-                direccion=entrada.direccion,
-                contrasena_hash=contrasena_hash,
-            )
-
-            repositorio_clientes.guardar(session, cliente)
-            session.flush()
-            if contrasena_hash is not None:
-                session.add(AuthPrincipal(tipo="cliente", principal_id=cliente.id))
-
-            return _registro(cliente)
+        session.flush()
 
     except IntegrityError as error:
         if not _es_rut_duplicado(error):
             raise
 
-        raise ErrorAplicacion(
-            409,
-            "DUPLICATE_RESOURCE",
-            f"Ya existe un cliente registrado con el RUT {rut}.",
-        ) from error
+        raise _error_rut_duplicado(rut) from error
+
+    return cliente
+
+
+def crear_cliente(
+    entrada: ClienteCrear,
+    *,
+    contrasena_hash: str | None = None,
+) -> dict[str, object]:
+    """Valida las reglas de negocio y registra un cliente."""
+    with SessionLocal.begin() as session:
+        cliente = crear_cliente_en_sesion(
+            session,
+            entrada,
+            contrasena_hash=contrasena_hash,
+        )
+
+        if contrasena_hash is not None:
+            session.add(
+                AuthPrincipal(
+                    tipo="cliente",
+                    principal_id=cliente.id,
+                )
+            )
+
+        return _registro(cliente)
 
 
 def listar_clientes() -> list[dict[str, object]]:

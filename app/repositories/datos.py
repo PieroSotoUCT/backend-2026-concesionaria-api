@@ -12,8 +12,26 @@ def siguiente_id(_nombre_coleccion: str) -> int:
 def limpiar_base() -> None:
     """Elimina registros mediante una transaccion, principalmente para tests."""
     from app.db import SessionLocal
-    from app.models import Cliente, Reserva, Sucursal, Vehiculo
+    from app.models import (
+        AuthPrincipal,
+        Cliente,
+        FactorTotp,
+        RefreshSession,
+        Reserva,
+        Sucursal,
+        Usuario,
+        Vehiculo,
+    )
 
     with SessionLocal.begin() as session:
-        for modelo in (Reserva, Vehiculo, Cliente, Sucursal):
+        for modelo in (
+            RefreshSession,
+            FactorTotp,
+            AuthPrincipal,
+            Reserva,
+            Usuario,
+            Vehiculo,
+            Cliente,
+            Sucursal,
+        ):
             session.query(modelo).delete()
