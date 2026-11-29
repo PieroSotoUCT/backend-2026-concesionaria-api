@@ -1,13 +1,10 @@
 """Pruebas ORM, rollback y persistencia entre procesos de la API."""
 
-import atexit
 import json
 import os
-import secrets
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from datetime import date, timedelta
@@ -15,23 +12,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-TEST_DATABASE_PATH = Path(tempfile.gettempdir()) / f"concesionaria-tests-{os.getpid()}.db"
-os.environ["CONCESIONARIA_DATABASE_URL"] = f"sqlite:///{TEST_DATABASE_PATH.as_posix()}"
-os.environ.setdefault("CONCESIONARIA_JWT_SECRET", secrets.token_urlsafe(32))
-os.environ.pop("CONCESIONARIA_DATOS_DEMO", None)
-os.environ["PYTHONPATH"] = os.pathsep.join(
-    filter(None, (str(PROJECT_ROOT), os.environ.get("PYTHONPATH", "")))
-)
-
-subprocess.run(
-    [sys.executable, "-m", "alembic", "upgrade", "head"],
-    cwd=PROJECT_ROOT,
-    env=os.environ.copy(),
-    check=True,
-)
-
-from app.db import SessionLocal, engine
+from app.db import SessionLocal
 from app.errores import ErrorAplicacion
 from app.models import AuthPrincipal, Cliente, Reserva, Sucursal, Usuario, Vehiculo
 from app.repositories.datos import limpiar_base
@@ -39,19 +20,14 @@ from app.schemas.reserva import ReservaCrear
 from app.security import hash_password
 from app.services.autenticacion import iniciar_sesion_cliente
 from app.services.reservas import crear_reserva
+from tests.soporte_bd import base_orm_temporal
 
-
-def _limpiar_archivos_temporales() -> None:
-    engine.dispose()
-    for sufijo in ("", "-journal", "-wal", "-shm"):
-        Path(f"{TEST_DATABASE_PATH}{sufijo}").unlink(missing_ok=True)
-
-
-atexit.register(_limpiar_archivos_temporales)
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class PruebasORMIntegracion(unittest.TestCase):
     def setUp(self):
+        self.enterContext(base_orm_temporal())
         limpiar_base()
         with SessionLocal.begin() as session:
             sucursal = Sucursal(

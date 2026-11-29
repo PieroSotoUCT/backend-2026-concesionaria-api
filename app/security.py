@@ -22,7 +22,27 @@ ITERACIONES_PASSWORD = 600_000
 LONGITUD_MINIMA_PASSWORD = 12
 LONGITUD_MAXIMA_PASSWORD = 128
 
-PERMISOS_INVENTARIO = {"inventario:leer", "inventario:escribir"}
+PERMISOS_INVENTARIO = frozenset(
+    {
+        "inventario:leer",
+        "inventario:escribir",
+    }
+)
+
+PERMISOS_CLIENTES = frozenset(
+    {
+        "clientes:leer",
+        "clientes:escribir",
+    }
+)
+
+PERMISOS_SUCURSALES = frozenset(
+    {
+        "sucursales:escribir",
+    }
+)
+
+PERMISOS_PERSONAL = PERMISOS_INVENTARIO | PERMISOS_CLIENTES | PERMISOS_SUCURSALES
 
 PASSWORD_HASHER = PasswordHasher(
     time_cost=3,

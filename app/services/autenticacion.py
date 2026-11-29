@@ -17,7 +17,7 @@ from app.repositories import usuarios as repositorio_usuarios
 from app.schemas.autenticacion import ClienteRegistrar
 from app.schemas.clientes import ClienteCrear
 from app.security import (
-    PERMISOS_INVENTARIO,
+    PERMISOS_PERSONAL,
     Principal,
     crear_access_token,
     hash_password,
@@ -300,22 +300,38 @@ def emitir_sesion_personal_tras_mfa(
     personal_id: int,
     permisos: set[str] | frozenset[str],
 ) -> TokensSesion:
-    """Emite una sesion de personal para llamar solo despues de validar MFA."""
-    if personal_id <= 0 or not set(permisos).issubset(PERMISOS_INVENTARIO):
+    """Emite una sesion de personal solo despues de validar MFA."""
+    if personal_id <= 0 or not set(permisos).issubset(PERMISOS_PERSONAL):
         raise ValueError("Identidad o permisos de personal invalidos")
 
+    validar_configuracion_jwt()
+
     with SessionLocal.begin() as session:
+        _serializar_escritura(session)
+
+        usuario = repositorio_usuarios.obtener(
+            session,
+            personal_id,
+            bloquear=True,
+        )
+
+        if usuario is None or usuario.estado != "activo" or usuario.rol != "personal":
+            raise _credenciales_invalidas()
+
         estado = session.scalar(
-            select(AuthPrincipal).where(
+            select(AuthPrincipal)
+            .where(
                 AuthPrincipal.tipo == "personal",
                 AuthPrincipal.principal_id == personal_id,
             )
+            .with_for_update()
         )
 
         if estado is None:
             estado = AuthPrincipal(
                 tipo="personal",
                 principal_id=personal_id,
+                token_version=0,
             )
             session.add(estado)
             session.flush()
@@ -389,20 +405,57 @@ def rotar_refresh(refresh_token: str) -> TokensSesion:
                 invalido = True
 
             else:
+                usuario = None
+
                 if registro.principal_type == "cliente":
                     usuario = repositorio_usuarios.buscar_por_cliente_id(
                         session,
                         registro.principal_id,
                     )
 
-                    if usuario is None or usuario.estado != "activo" or usuario.rol != "cliente":
-                        registro.revoked_at = ahora
-                        invalido = True
+                elif registro.principal_type == "personal":
+                    usuario = repositorio_usuarios.obtener(
+                        session,
+                        registro.principal_id,
+                    )
+
+                if (
+                    usuario is None
+                    or usuario.estado != "activo"
+                    or usuario.rol != registro.principal_type
+                ):
+                    session.execute(
+                        update(RefreshSession)
+                        .where(
+                            RefreshSession.family_id == registro.family_id,
+                            RefreshSession.revoked_at.is_(None),
+                        )
+                        .values(revoked_at=ahora)
+                        .execution_options(synchronize_session=False)
+                    )
+                    invalido = True
 
                 try:
-                    permisos = frozenset(json.loads(registro.permissions_json))
+                    datos_permisos = json.loads(registro.permissions_json)
+
+                    if not isinstance(datos_permisos, list) or not all(
+                        isinstance(item, str) for item in datos_permisos
+                    ):
+                        raise ValueError("Permisos invalidos")
+
+                    permisos = frozenset(datos_permisos)
+
+                    if registro.principal_type == "cliente" and permisos:
+                        raise ValueError("Permisos de cliente invalidos")
+
+                    if registro.principal_type == "personal" and not permisos.issubset(
+                        PERMISOS_PERSONAL
+                    ):
+                        raise ValueError("Permisos de personal invalidos")
+
                 except (TypeError, ValueError):
                     permisos = frozenset()
+                    registro.revoked_at = ahora
                     invalido = True
 
                 if not invalido:

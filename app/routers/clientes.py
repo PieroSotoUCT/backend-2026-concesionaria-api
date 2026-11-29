@@ -1,8 +1,13 @@
 """Rutas HTTP de clientes."""
 
-from fastapi import APIRouter, Path, status
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, Path, status
+
+from app.dependencies import get_current_principal, require_permissions
+from app.errores import ErrorAplicacion
 from app.schemas.clientes import ClienteCrear, ClienteRespuesta
+from app.security import Principal
 from app.services import clientes as servicio
 
 router = APIRouter(prefix="/clientes", tags=["Clientes"])
@@ -14,8 +19,11 @@ router = APIRouter(prefix="/clientes", tags=["Clientes"])
     response_model=ClienteRespuesta,
     summary="Registrar un cliente",
     description="Crea un cliente nuevo. El ID lo asigna el servidor.",
+    dependencies=[Depends(require_permissions("clientes:escribir"))],
     responses={
         201: {"description": "Cliente creado correctamente."},
+        401: {"description": "Se requiere autenticacion."},
+        403: {"description": "Permisos insuficientes."},
         409: {"description": "Ya existe un cliente con ese RUT."},
         422: {"description": "Los datos enviados no son válidos."},
     },
@@ -30,7 +38,12 @@ def crear_cliente(entrada: ClienteCrear) -> dict[str, object]:
     response_model=list[ClienteRespuesta],
     summary="Listar clientes",
     description="Devuelve todos los clientes registrados.",
-    responses={200: {"description": "Lista de clientes."}},
+    dependencies=[Depends(require_permissions("clientes:leer"))],
+    responses={
+        200: {"description": "Lista de clientes."},
+        401: {"description": "Se requiere autenticacion."},
+        403: {"description": "Permisos insuficientes."},
+    },
 )
 def listar_clientes() -> list[dict[str, object]]:
     """Lista todos los clientes."""
@@ -41,15 +54,29 @@ def listar_clientes() -> list[dict[str, object]]:
     "/{id}",
     response_model=ClienteRespuesta,
     summary="Obtener cliente por ID",
-    description="Busca un cliente usando su identificador.",
+    description="Permite consultar el perfil propio o acceder con permisos de personal.",
     responses={
         200: {"description": "Cliente encontrado."},
+        401: {"description": "Se requiere autenticacion."},
+        403: {"description": "No tienes permiso para consultar este cliente."},
         404: {"description": "No existe un cliente con ese ID."},
         422: {"description": "El ID debe ser un entero positivo."},
     },
 )
 def obtener_cliente(
+    principal: Annotated[Principal, Depends(get_current_principal)],
     id: int = Path(gt=0, description="ID positivo del cliente"),
 ) -> dict[str, object]:
-    """Obtiene un cliente por su ID."""
+    """Obtiene un cliente si la identidad tiene acceso al recurso."""
+    es_propietario = principal.tipo == "cliente" and principal.id == id
+
+    es_personal_autorizado = principal.tipo == "personal" and "clientes:leer" in principal.permisos
+
+    if not es_propietario and not es_personal_autorizado:
+        raise ErrorAplicacion(
+            403,
+            "INSUFFICIENT_PERMISSIONS",
+            "No tienes permiso para esta operacion",
+        )
+
     return servicio.obtener_cliente(id)

@@ -380,7 +380,9 @@ with SessionLocal.begin() as session:
         emitir_solo_lectura = """
 import json
 from app.services.autenticacion import emitir_sesion_personal_tras_mfa
-tokens = emitir_sesion_personal_tras_mfa(8, {'inventario:leer'})
+from tests.soporte_personal import crear_personal_prueba
+personal_id = crear_personal_prueba()
+tokens = emitir_sesion_personal_tras_mfa(personal_id, {'inventario:leer'})
 print(json.dumps({'access': tokens.access_token}))
 """
         solo_lectura = json.loads(
@@ -415,7 +417,9 @@ print(json.dumps({'access': tokens.access_token}))
         emitir_personal = """
 import json
 from app.services.autenticacion import emitir_sesion_personal_tras_mfa
-tokens = emitir_sesion_personal_tras_mfa(7, {'inventario:leer', 'inventario:escribir'})
+from tests.soporte_personal import crear_personal_prueba
+personal_id = crear_personal_prueba()
+tokens = emitir_sesion_personal_tras_mfa(personal_id, {'inventario:leer', 'inventario:escribir'})
 print(json.dumps({'access': tokens.access_token}))
 """
         personal = json.loads(

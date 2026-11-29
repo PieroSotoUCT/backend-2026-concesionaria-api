@@ -1,7 +1,8 @@
 """Rutas HTTP de sucursales."""
 
-from fastapi import APIRouter, Path, status
+from fastapi import APIRouter, Depends, Path, status
 
+from app.dependencies import require_permissions
 from app.schemas.sucursal import SucursalCrear, SucursalRespuesta
 from app.services import sucursales as servicio
 
@@ -14,8 +15,11 @@ router = APIRouter(prefix="/sucursales", tags=["Sucursales"])
     response_model=SucursalRespuesta,
     summary="Registrar una sucursal",
     description="Crea una sucursal nueva. El ID lo asigna el servidor.",
+    dependencies=[Depends(require_permissions("sucursales:escribir"))],
     responses={
         201: {"description": "Sucursal creada correctamente."},
+        401: {"description": "Se requiere autenticacion."},
+        403: {"description": "Permisos insuficientes."},
         422: {"description": "Los datos enviados no son válidos."},
     },
 )

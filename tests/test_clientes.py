@@ -1,6 +1,7 @@
 """Pruebas aisladas del módulo de clientes."""
 
 import os
+import secrets
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -19,7 +20,14 @@ os.environ["CONCESIONARIA_DATABASE_URL"] = f"sqlite:///{TEST_DATABASE_PATH.as_po
 
 from app.db import Base
 from app.db import engine as motor_aplicacion
-from app.models import Cliente
+from app.models import (
+    AuthPrincipal,
+    Cliente,
+    RefreshSession,
+    Usuario,
+)
+from app.services.autenticacion import emitir_sesion_personal_tras_mfa
+from tests.soporte_personal import crear_personal_prueba
 from app.services.clientes import _es_rut_duplicado
 
 motor_pruebas = create_engine(
@@ -69,12 +77,52 @@ class PruebasClientes(unittest.TestCase):
         self.addCleanup(self.parche_sucursales.stop)
 
         with SesionPruebas.begin() as session:
+            session.execute(delete(RefreshSession))
+            session.execute(delete(AuthPrincipal))
+            session.execute(delete(Usuario))
             session.execute(delete(Cliente))
 
-        self.client = cliente_http
+        parche_jwt = patch.dict(
+            os.environ,
+            {"CONCESIONARIA_JWT_SECRET": secrets.token_urlsafe(32)},
+        )
+        parche_jwt.start()
+        self.addCleanup(parche_jwt.stop)
+
+        parche_auth = patch(
+            "app.services.autenticacion.SessionLocal",
+            SesionPruebas,
+        )
+        parche_auth.start()
+        self.addCleanup(parche_auth.stop)
+
+        parche_dependencias = patch(
+            "app.dependencies.SessionLocal",
+            SesionPruebas,
+        )
+        parche_dependencias.start()
+        self.addCleanup(parche_dependencias.stop)
+
+        personal_id = crear_personal_prueba(
+            fabrica_sesiones=SesionPruebas,
+        )
+
+        tokens = emitir_sesion_personal_tras_mfa(
+            personal_id,
+            {"clientes:leer", "clientes:escribir"},
+        )
+
+        self.client = TestClient(
+            app,
+            headers={"Authorization": f"Bearer {tokens.access_token}"},
+        )
+        self.addCleanup(self.client.close)
 
     def tearDown(self) -> None:
         with SesionPruebas.begin() as session:
+            session.execute(delete(RefreshSession))
+            session.execute(delete(AuthPrincipal))
+            session.execute(delete(Usuario))
             session.execute(delete(Cliente))
 
     def datos_cliente(self, **cambios: str) -> dict[str, str]:

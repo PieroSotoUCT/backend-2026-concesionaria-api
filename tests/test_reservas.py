@@ -1,13 +1,10 @@
 """Pruebas ORM y HTTP del modulo de reservas sobre una SQLite temporal."""
 
-import atexit
 import json
 import os
-import secrets
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -17,25 +14,9 @@ from threading import Barrier
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-TEST_DATABASE_PATH = Path(tempfile.gettempdir()) / f"concesionaria-tests-{os.getpid()}.db"
-os.environ["CONCESIONARIA_DATABASE_URL"] = f"sqlite:///{TEST_DATABASE_PATH.as_posix()}"
-os.environ.setdefault("CONCESIONARIA_JWT_SECRET", secrets.token_urlsafe(32))
-os.environ.pop("CONCESIONARIA_DATOS_DEMO", None)
-os.environ["PYTHONPATH"] = os.pathsep.join(
-    filter(None, (str(PROJECT_ROOT), os.environ.get("PYTHONPATH", "")))
-)
-
-subprocess.run(
-    [sys.executable, "-m", "alembic", "upgrade", "head"],
-    cwd=PROJECT_ROOT,
-    env=os.environ.copy(),
-    check=True,
-)
-
 from sqlalchemy import select
 
-from app.db import SessionLocal, engine
+from app.db import SessionLocal
 from app.errores import ErrorAplicacion
 from app.models import Cliente, Reserva, Sucursal, Vehiculo
 from app.repositories.datos import limpiar_base
@@ -45,15 +26,10 @@ from app.services.autenticacion import (
     emitir_sesion_personal_tras_mfa,
     iniciar_sesion_cliente,
 )
+from tests.soporte_bd import base_orm_temporal
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-def _limpiar_archivos_temporales() -> None:
-    engine.dispose()
-    for sufijo in ("", "-journal", "-wal", "-shm"):
-        Path(f"{TEST_DATABASE_PATH}{sufijo}").unlink(missing_ok=True)
-
-
-atexit.register(_limpiar_archivos_temporales)
 
 SEMBRADO = """
 import sys
@@ -165,6 +141,7 @@ def insertar_reserva(
 
 class PruebasServicioReservas(unittest.TestCase):
     def setUp(self):
+        self.enterContext(base_orm_temporal())
         self.cliente_id, self.vehiculo_ids = sembrar_servicio()
 
     def _estado_vehiculo(self, vehiculo_id: int) -> str:
@@ -380,6 +357,7 @@ class PruebasServicioReservas(unittest.TestCase):
 class PruebasReservasHTTP(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.enterClassContext(base_orm_temporal())
         limpiar_base()
         with socket.socket() as conexion:
             conexion.bind(("127.0.0.1", 0))
@@ -408,8 +386,16 @@ class PruebasReservasHTTP(unittest.TestCase):
         cls.token_cliente = iniciar_sesion_cliente(
             "ana@example.com", "contrasena-demo-segura"
         ).access_token
+        from tests.soporte_personal import crear_personal_prueba
+
+        personal_id = crear_personal_prueba()
         cls.token_personal = emitir_sesion_personal_tras_mfa(
-            1, {"inventario:leer", "inventario:escribir"}
+            personal_id,
+            {
+                "inventario:leer",
+                "inventario:escribir",
+                "clientes:leer",
+            },
         ).access_token
 
     @classmethod
@@ -420,7 +406,11 @@ class PruebasReservasHTTP(unittest.TestCase):
 
     def solicitar(self, metodo, ruta, cuerpo=None):
         contenido = json.dumps(cuerpo).encode() if cuerpo is not None else None
-        token = self.token_personal if ruta.startswith("/vehiculos") else self.token_cliente
+        requiere_personal = ruta.startswith("/vehiculos") or (
+            metodo == "GET" and ruta == "/clientes"
+        )
+
+        token = self.token_personal if requiere_personal else self.token_cliente
         solicitud = Request(
             self.url + ruta,
             data=contenido,

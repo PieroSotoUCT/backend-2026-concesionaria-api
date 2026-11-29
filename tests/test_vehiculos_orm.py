@@ -156,8 +156,10 @@ with SessionLocal.begin() as session:
         session.add(Reserva(cliente=cliente, vehiculo=vehiculo,
             fecha_reserva=date.today() - timedelta(days=2),
             fecha_vencimiento=fecha, monto_reserva=10, estado=estado))
+from tests.soporte_personal import crear_personal_prueba
+personal_id = crear_personal_prueba()
 token = emitir_sesion_personal_tras_mfa(
-    1, {'inventario:leer', 'inventario:escribir'}
+    personal_id, {'inventario:leer', 'inventario:escribir'}
 ).access_token
 print(json.dumps({'sucursales': [a.id, b.id],
                   'vehiculos': [v.id for v in vehiculos],

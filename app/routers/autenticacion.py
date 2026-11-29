@@ -3,16 +3,19 @@
 import os
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Header, Request, Response, status
+from fastapi import APIRouter, Body, Depends, Header, Request, Response, status
 
+from app.dependencies import get_current_principal, get_current_user
 from app.errores import ErrorAplicacion
+from app.models import Usuario
 from app.schemas.autenticacion import (
     ClienteRegistrar,
     CredencialesCliente,
     RefreshSolicitud,
     RegistroClienteRespuesta,
+    UsuarioActualRespuesta,
 )
-from app.security import exigir_autenticacion
+from app.security import Principal, exigir_autenticacion
 from app.services import autenticacion as servicio
 
 router = APIRouter(prefix="/auth", tags=["Autenticacion"])
@@ -119,6 +122,32 @@ def iniciar_sesion(
         entrada.contrasena,
     )
     return _entregar_sesion(request, response, tokens)
+
+
+@router.get(
+    "/me",
+    response_model=UsuarioActualRespuesta,
+    summary="Obtener el usuario autenticado",
+    responses={
+        401: {"description": "Sesion invalida o cuenta inactiva"},
+    },
+)
+def obtener_usuario_actual(
+    response: Response,
+    usuario: Annotated[Usuario, Depends(get_current_user)],
+    principal: Annotated[Principal, Depends(get_current_principal)],
+) -> UsuarioActualRespuesta:
+    """Devuelve la identidad y los permisos de la sesion actual."""
+    response.headers["Cache-Control"] = "no-store"
+
+    return UsuarioActualRespuesta(
+        id=usuario.id,
+        cliente_id=usuario.cliente_id,
+        correo=usuario.correo,
+        rol=usuario.rol,
+        estado=usuario.estado,
+        permisos=sorted(principal.permisos),
+    )
 
 
 @router.post("/refresh", summary="Rotar el refresh token")
