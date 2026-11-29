@@ -128,7 +128,6 @@ def crear_vehiculo(entrada: VehiculoCrear) -> dict[str, object]:
 @router.get(
     "",
     response_model=VehiculosPaginados,
-    dependencies=[Depends(require_permissions("inventario:leer"))],
     summary="Listar vehiculos",
     description="Combina filtros, luego ordena y finalmente pagina. Los precios son "
     "inclusivos y precio_min no puede superar precio_max. Sin ordenar_por "
@@ -136,7 +135,7 @@ def crear_vehiculo(entrada: VehiculoCrear) -> dict[str, object]:
     "total cuenta coincidencias antes de paginar. Sin coincidencias, "
     "total_paginas es 0; una pagina fuera del rango conserva los totales "
     "y devuelve items vacio. "
-    "Requiere personal con permiso inventario:leer.",
+    "Consulta publica, disponible sin iniciar sesion.",
     responses={
         200: {
             "description": "Pagina de vehiculos",
@@ -164,10 +163,9 @@ def listar_vehiculos(
 @router.get(
     "/{id}",
     response_model=VehiculoRespuesta,
-    dependencies=[Depends(require_permissions("inventario:leer"))],
     summary="Consultar un vehiculo",
     description="Obtiene todos los datos del vehiculo identificado por un ID positivo. "
-    "Requiere personal con permiso inventario:leer.",
+    "Consulta publica, disponible sin iniciar sesion.",
     responses={
         200: {
             "description": "Vehiculo encontrado",

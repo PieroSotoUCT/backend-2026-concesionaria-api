@@ -277,14 +277,14 @@ La base incorporada contiene:
 - [x] Evidencia histórica de persistencia en contenedores.
 - [ ] Integración HTTP completa del inicio de sesión de personal.
 - [ ] Coordinación definitiva de cuentas y factores TOTP.
-- [ ] Adaptación de las comprobaciones de inventario del workflow.
+- [ ] Confirmar en CI remoto la persistencia del catálogo público.
 - [ ] Verificación del pipeline con los cambios integrados.
 - [ ] Publicación de imagen validada en GHCR.
 - [ ] Despliegue institucional en Kubero.
 - [ ] Evidencia de despliegue y revisión publicada.
 - [ ] Verificación de persistencia y rollback institucional.
 
-Las rutas de inventario de la implementación integrada requieren permisos explícitos de personal y MFA.
+Las escrituras de inventario requieren permisos explícitos de personal y MFA. El listado y el detalle de vehículos son públicos.
 
 La coordinación de emisión de sesiones de personal debe respetar los contratos de autenticación compartidos.
 
@@ -518,11 +518,11 @@ Estas mediciones corresponden a la base de infraestructura anterior a la integra
 
 El workflow existente contiene una comprobación de persistencia mediante una consulta de inventario sin autenticación.
 
-El contrato vigente exige autenticación, permisos de personal y MFA para las rutas de inventario.
+El acuerdo de Piero del 29/11/2026 mantiene público el catálogo y exige permisos de personal y MFA para crear, modificar y eliminar vehículos.
 
-La comprobación debe adaptarse para conservar una evidencia válida de persistencia sin debilitar las restricciones de seguridad.
+La comprobación puede consultar el catálogo público antes y después de recrear la API. Las pruebas HTTP verifican el acceso de visitantes y clientes y el rechazo de escrituras sin autorización.
 
-Esta modificación requiere coordinación con Piero.
+Piero confirmó el catálogo público el 29/11/2026. La rama fix/catalogo-publico-integracion actualiza las rutas, el contrato y sus pruebas; la ejecución remota queda pendiente.
 
 ### 14.3. Requisitos de testing E2E
 
@@ -550,7 +550,7 @@ La disponibilidad de estas herramientas debe verificarse también en el entorno 
 | Validación local de código y formato               | Correcta.                |
 | Suite local integrada                              | 294 pruebas aprobadas.   |
 | Cobertura local                                    | 92,43 %.                 |
-| Adaptación de comprobación protegida de inventario | Pendiente.               |
+| Comprobación del catálogo público en CI remoto | Pendiente.               |
 | Ejecución remota de CI con los cambios actuales    | Pendiente de confirmar.  |
 | Publicación de imagen validada en GHCR             | Pendiente de confirmar.  |
 | Despliegue en Kubero                               | Pendiente de confirmar.  |
@@ -682,3 +682,7 @@ Los estados pendientes no deben marcarse como completados sin la comprobación c
 ### Actualización de evidencia OpenAPI — 29/11/2026
 
 La validación local posterior al sexto commit incorpora 15 pruebas estáticas de contrato en `tests/test_openapi.py`, incluidas en el nivel unitario (51 anteriores + 15 de contrato). La suite completa registró 294 pruebas aprobadas en 84.060 segundos, sin fallos ni errores, con 92,43 % de cobertura (1703 sentencias, 1574 cubiertas y 129 sin cubrir). Se verificaron 23 operaciones (15 de negocio, 7 de autenticación y health), esquemas comunes de error, seguridad Bearer, respuestas 204 sin cuerpo, modelos de sesión y Retry-After. Ruff confirmó 101 archivos formateados. La medición anterior de 279 pruebas y 92,39 % se conserva como referencia histórica del sexto commit. Estos resultados son locales; no acreditan CI remoto ni despliegue.
+
+### Catálogo público confirmado por Piero — 29/11/2026
+
+La rama fix/catalogo-publico-integracion restaura GET /vehiculos y GET /vehiculos/{id} sin sesión. Las escrituras conservan permisos de personal y MFA. Se actualizaron el contrato OpenAPI y las aserciones del recorrido HTTP de visitantes y clientes. Ruff y formato aprobaron. En Linux aprobaron 291 casos; los tres E2E de recuperación necesitaron Docker y OpenSSL en el host y aprobaron después en Windows (3/3). Esta comprobación conjunta cubrió los 294 casos en dos entornos. El arranque PostgreSQL, alembic check y la comparación del vehículo antes y después de recrear la API aprobaron localmente. La comprobación remota de este cambio sigue pendiente.
