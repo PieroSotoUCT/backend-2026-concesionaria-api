@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Path, status
 from app.dependencies import get_current_principal, require_permissions
 from app.errores import ErrorAplicacion
 from app.schemas.clientes import ClienteCrear, ClienteRespuesta
+from app.schemas.error import ErrorRespuesta
 from app.security import Principal
 from app.services import clientes as servicio
 
@@ -18,14 +19,33 @@ router = APIRouter(prefix="/clientes", tags=["Clientes"])
     status_code=status.HTTP_201_CREATED,
     response_model=ClienteRespuesta,
     summary="Registrar un cliente",
-    description="Crea un cliente nuevo. El ID lo asigna el servidor.",
+    description=(
+        "Crea un registro comercial de cliente. "
+        "El ID lo asigna el servidor. "
+        "No crea una cuenta de autenticacion. "
+        "Requiere personal con permiso clientes:escribir."
+    ),
     dependencies=[Depends(require_permissions("clientes:escribir"))],
     responses={
-        201: {"description": "Cliente creado correctamente."},
-        401: {"description": "Se requiere autenticacion."},
-        403: {"description": "Permisos insuficientes."},
-        409: {"description": "Ya existe un cliente con ese RUT."},
-        422: {"description": "Los datos enviados no son válidos."},
+        201: {
+            "description": "Cliente creado correctamente.",
+        },
+        401: {
+            "model": ErrorRespuesta,
+            "description": "Se requiere una sesion valida.",
+        },
+        403: {
+            "model": ErrorRespuesta,
+            "description": "Permisos insuficientes.",
+        },
+        409: {
+            "model": ErrorRespuesta,
+            "description": "Ya existe un cliente con ese RUT.",
+        },
+        422: {
+            "model": ErrorRespuesta,
+            "description": "Los datos enviados no son validos.",
+        },
     },
 )
 def crear_cliente(entrada: ClienteCrear) -> dict[str, object]:
@@ -37,12 +57,22 @@ def crear_cliente(entrada: ClienteCrear) -> dict[str, object]:
     "",
     response_model=list[ClienteRespuesta],
     summary="Listar clientes",
-    description="Devuelve todos los clientes registrados.",
+    description=(
+        "Devuelve todos los clientes registrados. Requiere personal con permiso clientes:leer."
+    ),
     dependencies=[Depends(require_permissions("clientes:leer"))],
     responses={
-        200: {"description": "Lista de clientes."},
-        401: {"description": "Se requiere autenticacion."},
-        403: {"description": "Permisos insuficientes."},
+        200: {
+            "description": "Lista de clientes.",
+        },
+        401: {
+            "model": ErrorRespuesta,
+            "description": "Se requiere una sesion valida.",
+        },
+        403: {
+            "model": ErrorRespuesta,
+            "description": "Permisos insuficientes.",
+        },
     },
 )
 def listar_clientes() -> list[dict[str, object]]:
@@ -54,13 +84,30 @@ def listar_clientes() -> list[dict[str, object]]:
     "/{id}",
     response_model=ClienteRespuesta,
     summary="Obtener cliente por ID",
-    description="Permite consultar el perfil propio o acceder con permisos de personal.",
+    description=(
+        "Permite al cliente autenticado consultar su propio perfil "
+        "o al personal consultar clientes con el permiso clientes:leer."
+    ),
     responses={
-        200: {"description": "Cliente encontrado."},
-        401: {"description": "Se requiere autenticacion."},
-        403: {"description": "No tienes permiso para consultar este cliente."},
-        404: {"description": "No existe un cliente con ese ID."},
-        422: {"description": "El ID debe ser un entero positivo."},
+        200: {
+            "description": "Cliente encontrado.",
+        },
+        401: {
+            "model": ErrorRespuesta,
+            "description": "Se requiere una sesion valida.",
+        },
+        403: {
+            "model": ErrorRespuesta,
+            "description": "No tienes permiso para consultar este cliente.",
+        },
+        404: {
+            "model": ErrorRespuesta,
+            "description": "No existe un cliente con ese ID.",
+        },
+        422: {
+            "model": ErrorRespuesta,
+            "description": "El ID debe ser un entero positivo.",
+        },
     },
 )
 def obtener_cliente(

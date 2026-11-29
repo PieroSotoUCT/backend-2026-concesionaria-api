@@ -26,8 +26,10 @@ from app.schemas.autenticacion import (
     RefreshSolicitud,
     RegistroClienteRespuesta,
     RestablecimientoSolicitud,
+    SesionRespuesta,
     UsuarioActualRespuesta,
 )
+from app.schemas.error import ErrorRespuesta
 from app.security import Principal, exigir_autenticacion
 from app.services import autenticacion as servicio
 from app.services import rate_limit, recuperacion
@@ -35,6 +37,11 @@ from app.services import rate_limit, recuperacion
 router = APIRouter(prefix="/auth", tags=["Autenticacion"])
 COOKIE_REFRESH = "refresh_token"
 COOKIE_CSRF = "csrf_token"
+
+ERROR_401 = {"model": ErrorRespuesta, "description": "Credenciales o sesion invalidas"}
+ERROR_403 = {"model": ErrorRespuesta, "description": "Origen no permitido"}
+ERROR_403_CSRF = {"model": ErrorRespuesta, "description": "Origen no permitido o CSRF invalido"}
+ERROR_422 = {"model": ErrorRespuesta, "description": "Datos o parametros invalidos"}
 
 
 def _cors_origins() -> set[str]:
@@ -133,6 +140,11 @@ def _token_refresh(
     status_code=status.HTTP_201_CREATED,
     response_model=RegistroClienteRespuesta,
     summary="Registrar un cliente con credenciales",
+    responses={
+        403: ERROR_403,
+        409: {"model": ErrorRespuesta, "description": "RUT o correo duplicado"},
+        422: ERROR_422,
+    },
 )
 def registrar_cliente(
     entrada: ClienteRegistrar,
@@ -155,6 +167,9 @@ def registrar_cliente(
 @router.post(
     "/login",
     summary="Iniciar sesion de cliente mediante correo",
+    response_model=SesionRespuesta,
+    response_model_exclude_unset=True,
+    responses={401: ERROR_401, 403: ERROR_403, 422: ERROR_422},
 )
 def iniciar_sesion(
     entrada: CredencialesCliente,
@@ -179,11 +194,7 @@ def iniciar_sesion(
     "/me",
     response_model=UsuarioActualRespuesta,
     summary="Obtener el usuario autenticado",
-    responses={
-        401: {
-            "description": "Sesion invalida o cuenta inactiva",
-        },
-    },
+    responses={401: ERROR_401},
 )
 def obtener_usuario_actual(
     response: Response,
@@ -207,6 +218,9 @@ def obtener_usuario_actual(
 @router.post(
     "/refresh",
     summary="Rotar el refresh token",
+    response_model=SesionRespuesta,
+    response_model_exclude_unset=True,
+    responses={401: ERROR_401, 403: ERROR_403_CSRF, 422: ERROR_422},
 )
 def renovar_sesion(
     request: Request,
@@ -235,6 +249,7 @@ def renovar_sesion(
     "/logout",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses={401: ERROR_401, 403: ERROR_403_CSRF, 422: ERROR_422},
 )
 def cerrar_sesion(
     request: Request,
@@ -279,8 +294,18 @@ def cerrar_sesion(
     response_model=MensajeAutenticacionRespuesta,
     summary="Solicitar recuperacion de contrasena",
     responses={
-        403: {"description": "Origen no permitido"},
-        429: {"description": "Limite de solicitudes por IP"},
+        403: ERROR_403,
+        422: ERROR_422,
+        429: {
+            "model": ErrorRespuesta,
+            "description": "Limite de solicitudes por IP",
+            "headers": {
+                "Retry-After": {
+                    "description": "Segundos de espera antes de reintentar",
+                    "schema": {"type": "integer", "minimum": 1},
+                },
+            },
+        },
     },
 )
 def solicitar_recuperacion(
@@ -320,9 +345,11 @@ def solicitar_recuperacion(
     summary="Restablecer contrasena mediante token de uso unico",
     responses={
         400: {
+            "model": ErrorRespuesta,
             "description": "Token invalido, expirado o utilizado",
         },
-        403: {"description": "Origen no permitido"},
+        403: ERROR_403,
+        422: ERROR_422,
     },
 )
 def restablecer_contrasena(

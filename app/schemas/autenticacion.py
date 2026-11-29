@@ -75,14 +75,36 @@ class RefreshSolicitud(BaseModel):
     )
 
 
-class RegistroClienteRespuesta(BaseModel):
+class SesionRespuesta(BaseModel):
+    """Datos publicos de una sesion autenticada."""
+
+    access_token: str = Field(
+        repr=False,
+        description="JWT de acceso a las operaciones protegidas.",
+    )
+
+    token_type: str = Field(
+        description="Tipo de autenticacion: bearer.",
+    )
+
+    expires_in: int = Field(
+        description="Vigencia del access token en segundos.",
+    )
+
+    refresh_token: str | None = Field(
+        default=None,
+        repr=False,
+        description=(
+            "Token de renovacion para clientes sin cabecera Origin. "
+            "En navegadores autorizados se entrega mediante cookie HttpOnly."
+        ),
+    )
+
+
+class RegistroClienteRespuesta(SesionRespuesta):
     """Datos publicos del cliente y su nueva sesion."""
 
     cliente: ClienteRespuesta
-    access_token: str
-    token_type: str
-    expires_in: int
-    refresh_token: str | None = None
 
 
 class UsuarioActualRespuesta(BaseModel):
