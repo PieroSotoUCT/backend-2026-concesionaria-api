@@ -239,7 +239,7 @@ with SessionLocal.begin() as session:
             respuesta = http.post(
                 "/auth/login",
                 headers={"Origin": ORIGEN_WEB},
-                json={"rut": "400-4", "contrasena": "contrasena-segura-123"},
+                json={"correo": "400@example.com", "contrasena": "contrasena-segura-123"},
             )
             self.assertEqual(respuesta.status_code, 200)
             access_navegador = respuesta.json()["access_token"]
@@ -297,14 +297,14 @@ with SessionLocal.begin() as session:
             self.url,
             "POST",
             "/auth/login",
-            {"rut": "100-1", "contrasena": "incorrecta"},
+            {"correo": "1001@example.com", "contrasena": "incorrecta"},
         )
         self.assertEqual(status, 401)
         status, login, _ = solicitar(
             self.url,
             "POST",
             "/auth/login",
-            {"rut": "100-1", "contrasena": "contrasena-segura-123"},
+            {"correo": "1001@example.com", "contrasena": "contrasena-segura-123"},
         )
         self.assertEqual(status, 200)
         access = login["access_token"]
@@ -390,7 +390,9 @@ with SessionLocal.begin() as session:
         emitir_solo_lectura = """
 import json
 from app.services.autenticacion import emitir_sesion_personal_tras_mfa
-tokens = emitir_sesion_personal_tras_mfa(8, {'inventario:leer'})
+from tests.soporte_personal import crear_personal_prueba
+personal_id = crear_personal_prueba()
+tokens = emitir_sesion_personal_tras_mfa(personal_id, {'inventario:leer'})
 print(json.dumps({'access': tokens.access_token}))
 """
         solo_lectura = json.loads(
@@ -425,7 +427,9 @@ print(json.dumps({'access': tokens.access_token}))
         emitir_personal = """
 import json
 from app.services.autenticacion import emitir_sesion_personal_tras_mfa
-tokens = emitir_sesion_personal_tras_mfa(7, {'inventario:leer', 'inventario:escribir'})
+from tests.soporte_personal import crear_personal_prueba
+personal_id = crear_personal_prueba()
+tokens = emitir_sesion_personal_tras_mfa(personal_id, {'inventario:leer', 'inventario:escribir'})
 print(json.dumps({'access': tokens.access_token}))
 """
         personal = json.loads(
@@ -445,7 +449,7 @@ print(json.dumps({'access': tokens.access_token}))
             self.url,
             "POST",
             "/auth/login",
-            {"rut": "100-1", "contrasena": "contrasena-segura-123"},
+            {"correo": "1001@example.com", "contrasena": "contrasena-segura-123"},
             origen=ORIGEN_WEB,
         )
         self.assertEqual(status, 200)
@@ -453,7 +457,7 @@ print(json.dumps({'access': tokens.access_token}))
             self.url,
             "POST",
             "/auth/login",
-            {"rut": "100-1", "contrasena": "contrasena-segura-123"},
+            {"correo": "1001@example.com", "contrasena": "contrasena-segura-123"},
             origen="https://sitio-no-autorizado.example",
         )
         self.assertEqual(status, 403)
@@ -554,7 +558,7 @@ with SessionLocal() as session:
             self.url,
             "POST",
             "/auth/login",
-            {"rut": "100-1", "contrasena": "contrasena-segura-123"},
+            {"correo": "1001@example.com", "contrasena": "contrasena-segura-123"},
         )
         self.assertEqual(status, 200)
         resetear = f"""

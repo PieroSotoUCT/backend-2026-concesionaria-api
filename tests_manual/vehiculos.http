@@ -1,188 +1,592 @@
-# Ejecutar EN ORDEN sobre una SQLite de prueba nueva. No usar concesionaria.db.
-# En PowerShell, desde la raiz del proyecto:
-# $pruebaDb = Join-Path $env:TEMP ("concesionaria-piero-" + [guid]::NewGuid() + ".db")
-# $env:CONCESIONARIA_DATABASE_URL = "sqlite:///$($pruebaDb.Replace('\', '/'))"
-# .\.venv\Scripts\python.exe -m alembic upgrade head
-# $env:CONCESIONARIA_DATOS_DEMO = "1"
-# .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-# El seeder crea 3 vehiculos, 2 sucursales y 2 reservas. Las nuevas IDs son 4 y 5.
-# Para reiniciar sin recargar el seeder: Remove-Item Env:CONCESIONARIA_DATOS_DEMO
-# Cada solicitud incluye el codigo HTTP y el resultado esperado.
+# Pruebas manuales de inventario
+# Proyecto backend-2026-concesionaria-api
+# Entrega III
+#
+# Ejecutar exclusivamente sobre una base SQLite de pruebas.
+# No utilizar la base institucional ni concesionaria.db.
+#
+# Preparar la base mediante Alembic y el seeder documentado
+# en README.md.
+#
+# El inventario inicial del seeder actualizado contiene 11 vehiculos.
+# Verificar los registros antes de ejecutar las pruebas.
+#
+# Utilizar tokens temporales de cuentas ficticias.
+# No almacenar tokens reales en este archivo.
+#
+# personalToken debe corresponder a personal con MFA acreditado
+# y permisos inventario:leer e inventario:escribir.
+#
+# personalLimitadoToken debe corresponder a personal autenticado
+# sin permisos de inventario.
+#
+# Ejecutar las solicitudes individualmente y en orden.
+# Ajustar los identificadores segun las respuestas obtenidas.
+
 @baseUrl = http://127.0.0.1:8000
+@clienteToken = {{$processEnv CONCESIONARIA_TEST_CLIENT_TOKEN}}
+@personalToken = {{$processEnv CONCESIONARIA_TEST_STAFF_TOKEN}}
+@personalLimitadoToken = {{$processEnv CONCESIONARIA_TEST_STAFF_LIMITED_TOKEN}}
 
-### Estado del servidor
-# Esperado: 200
+@sucursalId = 1
+@otraSucursalId = 2
+@vehiculoDisponibleId = 1
+@vehiculoHistorialId = 2
+@vehiculoReservadoId = 3
+@vehiculoCreadoId = 12
+@vehiculoNuevoId = 13
+@idInexistente = 999999
+
+# ============================================================
+# 1. DISPONIBILIDAD
+# ============================================================
+
+### 01 - Estado del servidor
+# Esperado: HTTP 200.
+
 GET {{baseUrl}}/health
+Accept: application/json
 
-### Inventario inicial: 3 items, total 3, total_paginas 1
-# Esperado: 200
+
+# ============================================================
+# 2. AUTENTICACION Y AUTORIZACION
+# ============================================================
+
+### 02 - Listar inventario sin token
+# Esperado: HTTP 401.
+
 GET {{baseUrl}}/vehiculos
+Accept: application/json
 
-### Filtro exacto: Toyota disponible, id 1, total 1
-# Esperado: 200
-GET {{baseUrl}}/vehiculos?marca=toyota&estado=disponible&sucursal_id=1&precio_min=10000000&precio_max=26000000&ordenar_por=precio&direccion=desc&pagina=1&limite=1
 
-### Orden descendente y pagina 2: id 3, total 3, total_paginas 3
-# Esperado: 200
-GET {{baseUrl}}/vehiculos?ordenar_por=precio&direccion=desc&pagina=2&limite=1
+### 03 - Listar inventario con token invalido
+# Esperado: HTTP 401.
 
-### Segunda pagina por defecto: items [], total 3, total_paginas 1
-# Esperado: 200
-GET {{baseUrl}}/vehiculos?pagina=2
+GET {{baseUrl}}/vehiculos
+Accept: application/json
+Authorization: Bearer token-invalido
 
-### Sin coincidencias: items [], total 0, total_paginas 0
-# Esperado: 200
-GET {{baseUrl}}/vehiculos?marca=MarcaInexistente
 
-### Pagina fuera del rango: items [], total 3, total_paginas 1
-# Esperado: 200
-GET {{baseUrl}}/vehiculos?pagina=99
+### 04 - Listar inventario con rol cliente
+# Esperado: HTTP 403.
 
-### Rango contradictorio: VALIDATION_ERROR
-# Esperado: 422
-GET {{baseUrl}}/vehiculos?precio_min=20000000&precio_max=10000000
+GET {{baseUrl}}/vehiculos
+Accept: application/json
+Authorization: Bearer {{clienteToken}}
 
-### Limite invalido: VALIDATION_ERROR
-# Esperado: 422
-GET {{baseUrl}}/vehiculos?limite=101
 
-### Orden invalido: VALIDATION_ERROR
-# Esperado: 422
-GET {{baseUrl}}/vehiculos?ordenar_por=marca
+### 05 - Listar inventario con personal sin permiso
+# Esperado: HTTP 403.
 
-### Crear en sucursal existente: id 4, estado disponible
-# Esperado: 201
+GET {{baseUrl}}/vehiculos
+Accept: application/json
+Authorization: Bearer {{personalLimitadoToken}}
+
+
+### 06 - Consultar vehiculo sin autenticacion
+# Esperado: HTTP 401.
+
+GET {{baseUrl}}/vehiculos/{{vehiculoDisponibleId}}
+Accept: application/json
+
+
+### 07 - Crear vehiculo sin autenticacion
+# Esperado: HTTP 401.
+
 POST {{baseUrl}}/vehiculos
 Content-Type: application/json
 
-{"marca":"Toyota","modelo":"Yaris","anio":2022,"precio":10000000,"kilometraje":20000,"transmision":"manual","condicion":"usado","sucursal_id":1}
+{
+  "marca": "Toyota",
+  "modelo": "Yaris",
+  "anio": 2022,
+  "precio": 10000000,
+  "kilometraje": 20000,
+  "transmision": "manual",
+  "condicion": "usado",
+  "sucursal_id": {{sucursalId}}
+}
 
-### Consultar el creado
-# Esperado: 200
-GET {{baseUrl}}/vehiculos/4
 
-### PATCH parcial: precio 9000000 y sucursal 2; otros campos iguales
-# Esperado: 200
-PATCH {{baseUrl}}/vehiculos/4
+### 08 - Crear vehiculo con rol cliente
+# Esperado: HTTP 403.
+
+POST {{baseUrl}}/vehiculos
 Content-Type: application/json
+Authorization: Bearer {{clienteToken}}
 
-{"precio":9000000,"sucursal_id":2}
+{
+  "marca": "Toyota",
+  "modelo": "Yaris",
+  "anio": 2022,
+  "precio": 10000000,
+  "kilometraje": 20000,
+  "transmision": "manual",
+  "condicion": "usado",
+  "sucursal_id": {{sucursalId}}
+}
 
-### Null no borra un campo obligatorio
-# Esperado: 422
-PATCH {{baseUrl}}/vehiculos/4
+
+### 09 - Crear vehiculo con personal sin permiso
+# Esperado: HTTP 403.
+
+POST {{baseUrl}}/vehiculos
 Content-Type: application/json
+Authorization: Bearer {{personalLimitadoToken}}
 
-{"precio":null}
+{
+  "marca": "Toyota",
+  "modelo": "Yaris",
+  "anio": 2022,
+  "precio": 10000000,
+  "kilometraje": 20000,
+  "transmision": "manual",
+  "condicion": "usado",
+  "sucursal_id": {{sucursalId}}
+}
 
-### No se puede cambiar el ID
-# Esperado: 422
-PATCH {{baseUrl}}/vehiculos/4
+
+### 10 - Modificar vehiculo con rol cliente
+# Esperado: HTTP 403.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoDisponibleId}}
 Content-Type: application/json
+Authorization: Bearer {{clienteToken}}
 
-{"id":50}
+{
+  "precio": 9000000
+}
 
-### Cuerpo vacio
-# Esperado: 422
-PATCH {{baseUrl}}/vehiculos/4
+
+### 11 - Eliminar vehiculo con rol cliente
+# Esperado: HTTP 403.
+
+DELETE {{baseUrl}}/vehiculos/{{vehiculoDisponibleId}}
+Authorization: Bearer {{clienteToken}}
+
+
+# ============================================================
+# 3. CONSULTAS, FILTROS Y PAGINACION
+# ============================================================
+
+### 12 - Listar inventario autorizado
+# Esperado: HTTP 200.
+# En una base nueva con el seeder actual:
+# total 11, limite 10 y total_paginas 2.
+# Verificar que las solicitudes rechazadas no crearon vehiculos.
+
+GET {{baseUrl}}/vehiculos
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 13 - Filtrar Toyota disponible por sucursal y precio
+# Esperado: HTTP 200.
+# Todos los resultados deben satisfacer los filtros.
+# El limite de elementos devueltos es uno.
+
+GET {{baseUrl}}/vehiculos?marca=toyota&estado=disponible&sucursal_id={{sucursalId}}&precio_min=10000000&precio_max=26000000&ordenar_por=precio&direccion=desc&pagina=1&limite=1
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 14 - Orden descendente por precio y segunda pagina
+# Esperado: HTTP 200.
+# Con 11 vehiculos y limite 1: total_paginas 11.
+
+GET {{baseUrl}}/vehiculos?ordenar_por=precio&direccion=desc&pagina=2&limite=1
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 15 - Segunda pagina con limite por defecto
+# Esperado: HTTP 200.
+# Con 11 vehiculos: un elemento en la segunda pagina.
+
+GET {{baseUrl}}/vehiculos?pagina=2
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 16 - Filtro sin coincidencias
+# Esperado: HTTP 200.
+# items [], total 0, total_paginas 0.
+
+GET {{baseUrl}}/vehiculos?marca=MarcaInexistente
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 17 - Pagina fuera del rango
+# Esperado: HTTP 200.
+# items [] y conservacion del total real.
+
+GET {{baseUrl}}/vehiculos?pagina=99
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 18 - Rango de precios contradictorio
+# Esperado: HTTP 422.
+
+GET {{baseUrl}}/vehiculos?precio_min=20000000&precio_max=10000000
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 19 - Limite de paginacion invalido
+# Esperado: HTTP 422.
+
+GET {{baseUrl}}/vehiculos?limite=101
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 20 - Campo de ordenamiento invalido
+# Esperado: HTTP 422.
+
+GET {{baseUrl}}/vehiculos?ordenar_por=marca
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 21 - Ordenar por kilometraje ascendente
+# Esperado: HTTP 200.
+
+GET {{baseUrl}}/vehiculos?ordenar_por=kilometraje&direccion=asc
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 22 - Ordenar por anio descendente
+# Esperado: HTTP 200.
+
+GET {{baseUrl}}/vehiculos?ordenar_por=anio&direccion=desc
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+# ============================================================
+# 4. CREACION Y CONSULTA
+# ============================================================
+
+### 23 - Crear vehiculo autorizado
+# Esperado: HTTP 201.
+# Estado inicial: disponible.
+# Actualizar vehiculoCreadoId con el ID devuelto.
+
+POST {{baseUrl}}/vehiculos
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
+
+{
+  "marca": "Toyota",
+  "modelo": "Yaris",
+  "anio": 2022,
+  "precio": 10000000,
+  "kilometraje": 20000,
+  "transmision": "manual",
+  "condicion": "usado",
+  "sucursal_id": {{sucursalId}}
+}
+
+
+### 24 - Consultar vehiculo creado
+# Esperado: HTTP 200.
+
+GET {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+# ============================================================
+# 5. ACTUALIZACION PARCIAL
+# ============================================================
+
+### 25 - Actualizar precio y sucursal
+# Esperado: HTTP 200.
+# Precio 9000000 y nueva sucursal.
+# Los demas atributos deben conservarse.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
+Content-Type: application/json
+Authorization: Bearer {{personalToken}}
+
+{
+  "precio": 9000000,
+  "sucursal_id": {{otraSucursalId}}
+}
+
+
+### 26 - Null en campo obligatorio
+# Esperado: HTTP 422.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
+Content-Type: application/json
+Authorization: Bearer {{personalToken}}
+
+{
+  "precio": null
+}
+
+
+### 27 - Intentar modificar el identificador
+# Esperado: HTTP 422.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
+Content-Type: application/json
+Authorization: Bearer {{personalToken}}
+
+{
+  "id": 50
+}
+
+
+### 28 - Actualizacion vacia
+# Esperado: HTTP 422.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
+Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
 {}
 
-### Sucursal inexistente: no aplica tampoco el nuevo precio
-# Esperado: 404
-PATCH {{baseUrl}}/vehiculos/4
+
+### 29 - Actualizar con sucursal inexistente
+# Esperado: HTTP 404.
+# Tampoco debe aplicarse el cambio de precio.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
-{"sucursal_id":999999,"precio":1}
+{
+  "sucursal_id": {{idInexistente}},
+  "precio": 1
+}
 
-### Confirmar que conserva precio 9000000 y sucursal 2
-# Esperado: 200
-GET {{baseUrl}}/vehiculos/4
 
-### Reservar manualmente esta prohibido
-# Esperado: 400
-PATCH {{baseUrl}}/vehiculos/4
+### 30 - Verificar rollback de actualizacion
+# Esperado: HTTP 200.
+# Debe conservar precio 9000000 y la sucursal anterior.
+
+GET {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+# ============================================================
+# 6. REGLAS DE ESTADO Y RESERVAS
+# ============================================================
+
+### 31 - Reservar manualmente un vehiculo
+# Esperado: HTTP 400.
+# Las reservas se gestionan mediante su propio servicio.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
-{"estado":"reservado"}
+{
+  "estado": "reservado"
+}
 
-### El vehiculo 3 tiene reserva activa: no se puede liberar manualmente
-# Esperado: 400
-PATCH {{baseUrl}}/vehiculos/3
+
+### 32 - Liberar manualmente un vehiculo reservado
+# Esperado: HTTP 400.
+# Verificar previamente que vehiculoReservadoId tenga reserva activa.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoReservadoId}}
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
-{"estado":"disponible"}
+{
+  "estado": "disponible"
+}
 
-### Tampoco se puede vender el reservado
-# Esperado: 409
-PATCH {{baseUrl}}/vehiculos/3
+
+### 33 - Vender un vehiculo reservado
+# Esperado: HTTP 409.
+# Requiere una reserva activa vigente.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoReservadoId}}
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
-{"estado":"vendido"}
+{
+  "estado": "vendido"
+}
 
-### El historial cancelado impide eliminar el vehiculo 2
-# Esperado: 409
-DELETE {{baseUrl}}/vehiculos/2
 
-### El historial activo impide eliminar el vehiculo 3
-# Esperado: 409
-DELETE {{baseUrl}}/vehiculos/3
+### 34 - Eliminar vehiculo con historial de reservas
+# Esperado: HTTP 409.
+# Verificar que vehiculoHistorialId posea historial.
 
-### Vender el creado, disponible y sin reserva activa
-# Esperado: 200
-PATCH {{baseUrl}}/vehiculos/4
+DELETE {{baseUrl}}/vehiculos/{{vehiculoHistorialId}}
+Authorization: Bearer {{personalToken}}
+
+
+### 35 - Eliminar vehiculo con reserva activa
+# Esperado: HTTP 409.
+
+DELETE {{baseUrl}}/vehiculos/{{vehiculoReservadoId}}
+Authorization: Bearer {{personalToken}}
+
+
+### 36 - Vender vehiculo disponible sin reserva activa
+# Esperado: HTTP 200.
+# Estado resultante: vendido.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
-{"estado":"vendido"}
+{
+  "estado": "vendido"
+}
 
-### Vendido es final
-# Esperado: 400
-PATCH {{baseUrl}}/vehiculos/4
+
+### 37 - Intentar revertir el estado vendido
+# Esperado: HTTP 400.
+# Vendido constituye un estado final.
+
+PATCH {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
-{"estado":"disponible"}
+{
+  "estado": "disponible"
+}
 
-### Eliminar el creado, sin historial: SIN CUERPO
-# Esperado: 204
-DELETE {{baseUrl}}/vehiculos/4
 
-### Ya no existe
-# Esperado: 404
-GET {{baseUrl}}/vehiculos/4
+# ============================================================
+# 7. ELIMINACION Y NO REUTILIZACION DE ID
+# ============================================================
 
-### Nueva creacion: ID 5, no reutiliza el 4
-# Esperado: 201
+### 38 - Eliminar vehiculo creado sin historial
+# Esperado: HTTP 204 sin cuerpo.
+
+DELETE {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
+Authorization: Bearer {{personalToken}}
+
+
+### 39 - Consultar vehiculo eliminado
+# Esperado: HTTP 404.
+
+GET {{baseUrl}}/vehiculos/{{vehiculoCreadoId}}
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 40 - Crear nuevo vehiculo
+# Esperado: HTTP 201.
+# En SQLite, el ID eliminado no debe reutilizarse.
+# Actualizar vehiculoNuevoId con el ID devuelto.
+
 POST {{baseUrl}}/vehiculos
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
-{"marca":"Suzuki","modelo":"Swift","anio":2024,"precio":14000000,"kilometraje":0,"transmision":"manual","condicion":"nuevo","sucursal_id":1}
+{
+  "marca": "Suzuki",
+  "modelo": "Swift",
+  "anio": 2024,
+  "precio": 14000000,
+  "kilometraje": 0,
+  "transmision": "manual",
+  "condicion": "nuevo",
+  "sucursal_id": {{sucursalId}}
+}
 
-### Limpieza del nuevo vehiculo, sin historial
-# Esperado: 204
-DELETE {{baseUrl}}/vehiculos/5
 
-### Crear con sucursal inexistente
-# Esperado: 404
+### 41 - Eliminar nuevo vehiculo de prueba
+# Esperado: HTTP 204.
+
+DELETE {{baseUrl}}/vehiculos/{{vehiculoNuevoId}}
+Authorization: Bearer {{personalToken}}
+
+
+# ============================================================
+# 8. VALIDACIONES DE CREACION
+# ============================================================
+
+### 42 - Crear con sucursal inexistente
+# Esperado: HTTP 404.
+
 POST {{baseUrl}}/vehiculos
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
-{"marca":"Suzuki","modelo":"Swift","anio":2024,"precio":14000000,"kilometraje":0,"transmision":"manual","condicion":"nuevo","sucursal_id":999999}
+{
+  "marca": "Suzuki",
+  "modelo": "Swift",
+  "anio": 2024,
+  "precio": 14000000,
+  "kilometraje": 0,
+  "transmision": "manual",
+  "condicion": "nuevo",
+  "sucursal_id": {{idInexistente}}
+}
 
-### Estado enviado en creacion: campo extra prohibido
-# Esperado: 422
+
+### 43 - Enviar estado durante la creacion
+# Esperado: HTTP 422.
+# El estado inicial se asigna desde el servidor.
+
 POST {{baseUrl}}/vehiculos
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
-{"marca":"Suzuki","modelo":"Swift","anio":2024,"precio":14000000,"kilometraje":0,"transmision":"manual","condicion":"nuevo","sucursal_id":1,"estado":"vendido"}
+{
+  "marca": "Suzuki",
+  "modelo": "Swift",
+  "anio": 2024,
+  "precio": 14000000,
+  "kilometraje": 0,
+  "transmision": "manual",
+  "condicion": "nuevo",
+  "sucursal_id": {{sucursalId}},
+  "estado": "vendido"
+}
 
-### Precio y kilometraje invalidos
-# Esperado: 422
+
+### 44 - Precio y kilometraje invalidos
+# Esperado: HTTP 422.
+
 POST {{baseUrl}}/vehiculos
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
-{"marca":"Suzuki","modelo":"Swift","anio":2024,"precio":0,"kilometraje":-1,"transmision":"manual","condicion":"nuevo","sucursal_id":1}
+{
+  "marca": "Suzuki",
+  "modelo": "Swift",
+  "anio": 2024,
+  "precio": 0,
+  "kilometraje": -1,
+  "transmision": "manual",
+  "condicion": "nuevo",
+  "sucursal_id": {{sucursalId}}
+}
 
-### ID de ruta invalido
-# Esperado: 422
+
+### 45 - Identificador de ruta invalido
+# Esperado: HTTP 422.
+
 GET {{baseUrl}}/vehiculos/0
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+# ============================================================
+# 9. COMPROBACION FINAL
+# ============================================================
+
+### 46 - Verificar inventario final
+# Esperado: HTTP 200.
+# Si se ejecutaron todas las operaciones sobre una base nueva,
+# el total debe coincidir con el inventario inicial.
+# Los vehiculos temporales deben haber sido eliminados.
+
+GET {{baseUrl}}/vehiculos?limite=100
+Accept: application/json
+Authorization: Bearer {{personalToken}}

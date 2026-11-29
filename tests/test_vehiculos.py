@@ -53,8 +53,10 @@ with SessionLocal.begin() as session:
             fecha_vencimiento=date.today() + timedelta(days=7),
             monto_reserva=100, estado='activa'),
     ])
+from tests.soporte_personal import crear_personal_prueba
+personal_id = crear_personal_prueba()
 tokens = emitir_sesion_personal_tras_mfa(
-    1, {'inventario:leer', 'inventario:escribir'}
+    personal_id, {'inventario:leer', 'inventario:escribir'}
 )
 print(json.dumps({'sucursales': [s.id for s in sucursales],
                   'vehiculos': [v.id for v in vehiculos],

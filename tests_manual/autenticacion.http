@@ -1,0 +1,652 @@
+# Pruebas manuales de autenticacion y recuperacion
+# Proyecto backend-2026-concesionaria-api
+# Entrega III
+#
+# Ejecutar exclusivamente contra una base de pruebas nueva.
+# Las contrasenas y cuentas de este archivo son ficticias.
+#
+# Requiere Visual Studio Code con REST Client.
+# Ejecutar las solicitudes individualmente y en orden.
+#
+# Las solicitudes nombradas permiten reutilizar los tokens
+# desde sus respuestas sin escribirlos en el repositorio.
+#
+# Los access tokens tienen una vigencia de cinco minutos.
+# Completar cada recorrido antes de que expiren.
+#
+# Para recuperacion, configurar previamente un servidor SMTP
+# de pruebas siguiendo docs/recuperacion-contrasena.md.
+#
+# El token de recuperacion debe obtenerse del correo recibido.
+# No utilizar cuentas reales ni guardar tokens en Git.
+#
+# Este archivo utiliza el flujo de clientes no navegador:
+# no envia Origin y recibe el refresh token en el cuerpo JSON.
+# Las pruebas de cookies y CSRF se encuentran en la suite
+# automatizada de autenticacion.
+
+@baseUrl = http://127.0.0.1:8000
+@correo = cliente-auth@example.com
+@correoInexistente = inexistente-auth@example.com
+@contrasenaInicial = PruebaLocal2026-Inicial!
+@contrasenaNueva = PruebaLocal2026-Nueva!
+@resetToken = {{$processEnv CONCESIONARIA_TEST_RESET_TOKEN}}
+
+# ============================================================
+# 1. DISPONIBILIDAD
+# ============================================================
+
+### 01 - Comprobar disponibilidad
+# Esperado: HTTP 200.
+
+GET {{baseUrl}}/health
+Accept: application/json
+
+
+# ============================================================
+# 2. REGISTRO PUBLICO
+# ============================================================
+
+### 02 - Registrar cliente
+# Esperado: HTTP 201.
+# Crea Cliente, Usuario y una sesion inicial.
+# El rol cliente se asigna desde el servidor.
+# @name registro
+
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
+
+{
+  "rut": "18765432-1",
+  "nombre": "Cliente Autenticacion",
+  "correo": "{{correo}}",
+  "telefono": "56912345678",
+  "direccion": "Temuco",
+  "contrasena": "{{contrasenaInicial}}"
+}
+
+
+### 03 - Consultar identidad de la cuenta registrada
+# Esperado: HTTP 200.
+# rol cliente, estado activo y permisos vacios.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{registro.response.body.$.access_token}}
+
+
+### 04 - Registrar cliente con correo duplicado
+# Esperado: HTTP 409.
+# Se utiliza un RUT diferente para aislar el conflicto de correo.
+
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
+
+{
+  "rut": "18765432-2",
+  "nombre": "Cliente Duplicado",
+  "correo": "{{correo}}",
+  "telefono": "56912345679",
+  "direccion": "Temuco",
+  "contrasena": "{{contrasenaInicial}}"
+}
+
+
+### 05 - Registrar cliente con contrasena demasiado corta
+# Esperado: HTTP 422.
+
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
+
+{
+  "rut": "18765432-3",
+  "nombre": "Cliente Contrasena Corta",
+  "correo": "corta@example.com",
+  "telefono": "56912345680",
+  "direccion": "Temuco",
+  "contrasena": "123456"
+}
+
+
+### 06 - Intentar asignar rol personal desde el registro publico
+# Esperado: HTTP 422.
+# El cliente no puede asignarse privilegios administrativos.
+
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
+
+{
+  "rut": "18765432-4",
+  "nombre": "Cliente Rol Invalido",
+  "correo": "rol-invalido@example.com",
+  "telefono": "56912345681",
+  "direccion": "Temuco",
+  "contrasena": "{{contrasenaInicial}}",
+  "rol": "personal"
+}
+
+
+### 07 - Registrar cliente con correo invalido
+# Esperado: HTTP 422.
+
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
+
+{
+  "rut": "18765432-5",
+  "nombre": "Cliente Correo Invalido",
+  "correo": "correo-invalido",
+  "telefono": "56912345682",
+  "direccion": "Temuco",
+  "contrasena": "{{contrasenaInicial}}"
+}
+
+
+# ============================================================
+# 3. INICIO DE SESION
+# ============================================================
+
+### 08 - Login con contrasena incorrecta
+# Esperado: HTTP 401.
+# No repetir innecesariamente: existe un limite de intentos.
+
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correo}}",
+  "contrasena": "ContrasenaIncorrecta2026!"
+}
+
+
+### 09 - Login con correo inexistente
+# Esperado: HTTP 401.
+# Comparar la respuesta con la solicitud anterior.
+
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correoInexistente}}",
+  "contrasena": "{{contrasenaInicial}}"
+}
+
+
+### 10 - Login correcto
+# Esperado: HTTP 200.
+# Devuelve access_token, refresh_token, token_type y expires_in.
+# @name login
+
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correo}}",
+  "contrasena": "{{contrasenaInicial}}"
+}
+
+
+# ============================================================
+# 4. IDENTIDAD Y AUTORIZACION
+# ============================================================
+
+### 11 - Consultar identidad sin token
+# Esperado: HTTP 401.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+
+
+### 12 - Consultar identidad con token invalido
+# Esperado: HTTP 401.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer token-invalido
+
+
+### 13 - Consultar identidad autenticada
+# Esperado: HTTP 200.
+# No debe devolver contrasenas ni hashes.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+
+### 14 - Consultar datos comerciales propios
+# Esperado: HTTP 200.
+
+GET {{baseUrl}}/clientes/{{registro.response.body.$.cliente.id}}
+Accept: application/json
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+
+### 15 - Intentar listar todos los clientes
+# Esperado: HTTP 403.
+
+GET {{baseUrl}}/clientes
+Accept: application/json
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+
+### 16 - Intentar acceder al inventario
+# Esperado: HTTP 403.
+
+GET {{baseUrl}}/vehiculos
+Accept: application/json
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+
+# ============================================================
+# 5. ROTACION DE REFRESH TOKENS
+# ============================================================
+
+### 17 - Renovar sesion
+# Esperado: HTTP 200.
+# Se emite un nuevo par de tokens.
+# @name renovacion
+
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{login.response.body.$.refresh_token}}"
+}
+
+
+### 18 - Consultar identidad con el nuevo access token
+# Esperado: HTTP 200.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{renovacion.response.body.$.access_token}}
+
+
+### 19 - Reutilizar el refresh token anterior
+# Esperado: HTTP 401.
+# La reutilizacion invalida la familia de sesiones.
+
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{login.response.body.$.refresh_token}}"
+}
+
+
+### 20 - Intentar renovar la familia revocada
+# Esperado: HTTP 401.
+
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{renovacion.response.body.$.refresh_token}}"
+}
+
+
+### 21 - Consultar identidad de la familia revocada
+# Esperado: HTTP 401.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{renovacion.response.body.$.access_token}}
+
+
+# ============================================================
+# 6. CIERRE DE SESION
+# ============================================================
+
+### 22 - Crear una nueva sesion para probar logout
+# Esperado: HTTP 200.
+# @name sesionLogout
+
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correo}}",
+  "contrasena": "{{contrasenaInicial}}"
+}
+
+
+### 23 - Cerrar sesion
+# Esperado: HTTP 204 sin cuerpo.
+
+POST {{baseUrl}}/auth/logout
+Content-Type: application/json
+
+{
+  "refresh_token": "{{sesionLogout.response.body.$.refresh_token}}"
+}
+
+
+### 24 - Renovar una sesion cerrada
+# Esperado: HTTP 401.
+
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{sesionLogout.response.body.$.refresh_token}}"
+}
+
+
+### 25 - Consultar identidad con sesion cerrada
+# Esperado: HTTP 401.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{sesionLogout.response.body.$.access_token}}
+
+
+# ============================================================
+# 7. PREPARACION DE RECUPERACION
+# ============================================================
+
+### 26 - Crear primera sesion previa al restablecimiento
+# Esperado: HTTP 200.
+# @name sesionAnteriorA
+
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correo}}",
+  "contrasena": "{{contrasenaInicial}}"
+}
+
+
+### 27 - Crear segunda sesion previa al restablecimiento
+# Esperado: HTTP 200.
+# @name sesionAnteriorB
+
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correo}}",
+  "contrasena": "{{contrasenaInicial}}"
+}
+
+
+### 28 - Verificar primera sesion activa
+# Esperado: HTTP 200.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{sesionAnteriorA.response.body.$.access_token}}
+
+
+### 29 - Verificar segunda sesion activa
+# Esperado: HTTP 200.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{sesionAnteriorB.response.body.$.access_token}}
+
+
+# ============================================================
+# 8. SOLICITUD DE RECUPERACION
+# ============================================================
+
+### 30 - Solicitar recuperacion para cuenta inexistente
+# Esperado: HTTP 200 con mensaje generico.
+# No debe enviarse correo a una cuenta inexistente.
+
+POST {{baseUrl}}/auth/forgot-password
+Content-Type: application/json
+
+{
+  "correo": "{{correoInexistente}}"
+}
+
+
+### 31 - Solicitar recuperacion para cuenta existente
+# Esperado: HTTP 200 con el mismo mensaje generico.
+# El correo se envia mediante una tarea posterior a la respuesta.
+# Esperar su recepcion en el servidor SMTP de pruebas.
+# Obtener el token desde el mensaje recibido.
+# Configurarlo localmente como CONCESIONARIA_TEST_RESET_TOKEN.
+# No escribir el token real en este archivo.
+
+POST {{baseUrl}}/auth/forgot-password
+Content-Type: application/json
+
+{
+  "correo": "{{correo}}"
+}
+
+
+### 32 - Solicitar recuperacion con correo invalido
+# Esperado: HTTP 422.
+
+POST {{baseUrl}}/auth/forgot-password
+Content-Type: application/json
+
+{
+  "correo": "correo-invalido"
+}
+
+
+# ============================================================
+# 9. VALIDACION DEL TOKEN DE RECUPERACION
+# ============================================================
+
+### 33 - Restablecer con token invalido
+# Esperado: HTTP 400.
+
+POST {{baseUrl}}/auth/reset-password
+Content-Type: application/json
+
+{
+  "token": "token-invalido",
+  "nueva_contrasena": "{{contrasenaNueva}}"
+}
+
+
+### 34 - Utilizar access token como token de recuperacion
+# Esperado: HTTP 400.
+# La audiencia y el proposito no corresponden.
+
+POST {{baseUrl}}/auth/reset-password
+Content-Type: application/json
+
+{
+  "token": "{{sesionAnteriorA.response.body.$.access_token}}",
+  "nueva_contrasena": "{{contrasenaNueva}}"
+}
+
+
+### 35 - Utilizar token de recuperacion como access token
+# Esperado: HTTP 401.
+# Requiere haber configurado resetToken.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{resetToken}}
+
+
+### 36 - Restablecer con contrasena demasiado corta
+# Esperado: HTTP 422.
+# No debe consumirse el token valido.
+
+POST {{baseUrl}}/auth/reset-password
+Content-Type: application/json
+
+{
+  "token": "{{resetToken}}",
+  "nueva_contrasena": "123456"
+}
+
+
+# ============================================================
+# 10. RESTABLECIMIENTO Y CONSUMO UNICO
+# ============================================================
+
+### 37 - Restablecer contrasena correctamente
+# Esperado: HTTP 200.
+# El token debe estar vigente y sin consumir.
+# La operacion revoca las sesiones anteriores.
+
+POST {{baseUrl}}/auth/reset-password
+Content-Type: application/json
+
+{
+  "token": "{{resetToken}}",
+  "nueva_contrasena": "{{contrasenaNueva}}"
+}
+
+
+### 38 - Reutilizar el token de recuperacion
+# Esperado: HTTP 400.
+# El token ya fue consumido.
+
+POST {{baseUrl}}/auth/reset-password
+Content-Type: application/json
+
+{
+  "token": "{{resetToken}}",
+  "nueva_contrasena": "OtraContrasena2026!"
+}
+
+
+# ============================================================
+# 11. REVOCACION DE SESIONES ANTERIORES
+# ============================================================
+
+### 39 - Consultar identidad con primer access token anterior
+# Esperado: HTTP 401.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{sesionAnteriorA.response.body.$.access_token}}
+
+
+### 40 - Consultar identidad con segundo access token anterior
+# Esperado: HTTP 401.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{sesionAnteriorB.response.body.$.access_token}}
+
+
+### 41 - Renovar primera sesion anterior
+# Esperado: HTTP 401.
+
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{sesionAnteriorA.response.body.$.refresh_token}}"
+}
+
+
+### 42 - Renovar segunda sesion anterior
+# Esperado: HTTP 401.
+
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{sesionAnteriorB.response.body.$.refresh_token}}"
+}
+
+
+# ============================================================
+# 12. AUTENTICACION DESPUES DEL RESTABLECIMIENTO
+# ============================================================
+
+### 43 - Login con contrasena anterior
+# Esperado: HTTP 401.
+
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correo}}",
+  "contrasena": "{{contrasenaInicial}}"
+}
+
+
+### 44 - Login con contrasena nueva
+# Esperado: HTTP 200.
+# @name loginNuevo
+
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correo}}",
+  "contrasena": "{{contrasenaNueva}}"
+}
+
+
+### 45 - Consultar identidad con nueva sesion
+# Esperado: HTTP 200.
+# La identidad comercial debe conservarse.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{loginNuevo.response.body.$.access_token}}
+
+
+### 46 - Consultar datos comerciales despues del restablecimiento
+# Esperado: HTTP 200.
+# El cambio de contrasena no modifica el Cliente asociado.
+
+GET {{baseUrl}}/clientes/{{registro.response.body.$.cliente.id}}
+Accept: application/json
+Authorization: Bearer {{loginNuevo.response.body.$.access_token}}
+
+
+### 47 - Cerrar la nueva sesion
+# Esperado: HTTP 204.
+
+POST {{baseUrl}}/auth/logout
+Content-Type: application/json
+
+{
+  "refresh_token": "{{loginNuevo.response.body.$.refresh_token}}"
+}
+
+
+### 48 - Comprobar cierre de la nueva sesion
+# Esperado: HTTP 401.
+
+GET {{baseUrl}}/auth/me
+Accept: application/json
+Authorization: Bearer {{loginNuevo.response.body.$.access_token}}
+
+
+# ============================================================
+# 13. COMPROBACIONES INDEPENDIENTES
+# ============================================================
+
+### 49 - Solicitud de recuperacion desde origen no permitido
+# Esperado: HTTP 403.
+# El origen utilizado no debe estar en la configuracion CORS.
+
+POST {{baseUrl}}/auth/forgot-password
+Content-Type: application/json
+Origin: https://origen-no-permitido.example.com
+
+{
+  "correo": "{{correo}}"
+}
+
+
+### 50 - Comprobar limite de recuperacion por IP
+# Ejecutar independientemente del recorrido anterior.
+# Usar una ventana de rate limit nueva y una base de pruebas.
+# Las primeras diez solicitudes admitidas devuelven HTTP 200.
+# La siguiente devuelve HTTP 429 con Retry-After.
+# No ejecutar contra un entorno compartido o institucional.
+
+POST {{baseUrl}}/auth/forgot-password
+Content-Type: application/json
+
+{
+  "correo": "{{correoInexistente}}"
+}

@@ -1,205 +1,766 @@
 # API de concesionaria
 
-Proyecto academico de Desarrollo de Backend. La API registra sucursales,
-clientes, vehiculos y reservas para consultar disponibilidad. Los datos
-persisten mediante SQLAlchemy en SQLite local o PostgreSQL con Docker. Alembic prepara el esquema.
+Proyecto académico de Desarrollo de Backend — Universidad Católica de Temuco.
 
-## Estado y requisitos
+API REST para la gestión de clientes, sucursales, vehículos y reservas de una concesionaria, desarrollada con FastAPI, SQLAlchemy y Alembic.
 
-La API integrada tiene los 15 endpoints de negocio acordados, rutas de
-autenticacion y `GET /health`.
-Las cuatro entidades se guardan mediante ORM; los campos, estados y errores
-estan en [CONTRATO.md](CONTRATO.md).
+El sistema incorpora persistencia relacional, autenticación mediante JWT, autorización por roles y permisos, recuperación segura de contraseñas, gestión de sesiones y pruebas automatizadas.
 
-## Instalacion y configuracion en PowerShell
+## Estado del proyecto
 
-Desde la raiz del repositorio, con Python 3.10 o posterior:
+| Indicador                        | Resultado local al 29/11/2026 |
+| -------------------------------- | ----------------------------: |
+| Endpoints de negocio             |                            15 |
+| Endpoints de autenticación       |                             7 |
+| Entidades principales de negocio |                             4 |
+| Migraciones de Alembic           |                             9 |
+| Pruebas unitarias                |                            66 |
+| Pruebas de integración           |                           205 |
+| Pruebas End-to-End               |                            23 |
+| Total de pruebas aprobadas       |                           294 |
+| Cobertura global                 |                       92,43 % |
+| Cobertura mínima exigida         |                          85 % |
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Los resultados corresponden a la versión integrada localmente en la rama `feat/entrega-iii-gabriel`, sobre el commit `6c579c8`, con los cambios posteriores de OpenAPI aún sin commit al momento de la medición.
+
+La integración definitiva en `main`, la validación de GitHub Actions y el despliegue institucional se encuentran pendientes de confirmación.
+
+## Integrantes y responsabilidades
+
+| Integrante       | Responsabilidades                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Piero Soto       | Base compartida, vehículos, inventario, TOTP, contenedores, CI/CD y despliegue.                                                        |
+| Gabriel Rivas    | Clientes, sucursales, identidad de usuario, credenciales, registro, autorización, recuperación de contraseña y documentación asociada. |
+| Roberto Gonzalez | Reservas, JWT de acceso, renovación y revocación de sesiones, cierre de sesión y autorización de reservas.                             |
+
+La distribución de responsabilidades y los avances históricos se encuentran en [PROGRESO.md](PROGRESO.md).
+
+## Tecnologías
+
+- Python 3.13 como versión de referencia para desarrollo y CI.
+- FastAPI y Uvicorn para la API REST.
+- Pydantic para DTO y validación de datos.
+- SQLAlchemy para persistencia mediante ORM.
+- Alembic para migraciones versionadas.
+- SQLite para desarrollo y pruebas locales.
+- PostgreSQL 17 para persistencia en contenedores.
+- Argon2id para almacenamiento seguro de contraseñas.
+- PyJWT para emisión y validación de tokens.
+- PyOTP y Fernet para el servicio de segundo factor TOTP.
+- SMTP con TLS para recuperación de contraseñas.
+- Mailpit para pruebas de correo reales en entornos aislados.
+- unittest, Coverage y Ruff para calidad del código.
+- Docker y Docker Compose para ejecución reproducible.
+- GitHub Actions para verificación automatizada.
+
+## Arquitectura
+
+La aplicación separa las responsabilidades en capas:
+
+```mermaid
+flowchart TD
+    A[Cliente HTTP] --> B[FastAPI / Routers]
+    B --> C[DTO / Schemas]
+    B --> D[Autenticación y permisos]
+    C --> E[Servicios]
+    D --> E
+    E --> F[Repositorios]
+    F --> G[SQLAlchemy ORM]
+    G --> H[(SQLite / PostgreSQL)]
+    E --> I[Servicio SMTP]
 ```
 
-API y Alembic usan por defecto `sqlite:///./concesionaria.db`. Para iniciar
-normalmente, incluso si ya hay datos, desactiva primero la carga demo. Si
-quieres otra base, cambia la URL **antes** de migrar e iniciar:
+| Componente            | Responsabilidad                                    |
+| --------------------- | -------------------------------------------------- |
+| `app/routers/`        | Rutas HTTP y códigos de respuesta.                 |
+| `app/schemas/`        | DTO, validaciones y contratos de entrada y salida. |
+| `app/services/`       | Reglas de negocio, seguridad y transacciones.      |
+| `app/repositories/`   | Consultas y operaciones de persistencia.           |
+| `app/domain/`         | Entidades y valores del dominio.                   |
+| `app/models.py`       | Modelos y relaciones ORM.                          |
+| `app/db.py`           | Motor y sesiones de base de datos.                 |
+| `app/security.py`     | Hashing de contraseñas y operaciones JWT.          |
+| `app/dependencies.py` | Identidad autenticada y autorización.              |
+| `app/errores.py`      | Errores controlados de la aplicación.              |
+| `alembic/`            | Migraciones de base de datos.                      |
+| `tests/`              | Pruebas automatizadas.                             |
+| `tests_manual/`       | Solicitudes HTTP de demostración.                  |
+| `docs/`               | Documentación técnica y evidencias.                |
+
+Los servicios administran las transacciones. Los repositorios reciben la sesión ORM correspondiente y no confirman transacciones de manera independiente.
+
+Esto permite que operaciones relacionadas se confirmen juntas o se reviertan completamente cuando ocurre un error.
+
+Por ejemplo:
+
+- Crear una reserva y actualizar el estado del vehículo.
+- Procesar vencimientos y modificar la disponibilidad.
+- Registrar un cliente, su usuario y su sesión.
+- Restablecer una contraseña, consumir el token y revocar sesiones.
+
+## Instalación local
+
+### Requisitos
+
+- Git.
+- Python 3.13.
+- Docker con Docker Compose para las pruebas E2E de recuperación y
+  la ejecución con PostgreSQL.
+- OpenSSL disponible desde la terminal para las pruebas SMTP con TLS.
+
+La aplicación puede ejecutarse localmente con SQLite sin levantar PostgreSQL ni Mailpit. El conjunto completo de pruebas E2E requiere Docker.
+
+### Clonar el repositorio
+
+```bash
+git clone https://github.com/PieroSotoUCT/backend-2026-concesionaria-api.git
+cd backend-2026-concesionaria-api
+```
+
+Para reproducir una revisión específica, utilizar la rama o el commit correspondiente antes de instalar las dependencias.
+
+### macOS y Linux
+
+Desde la raíz del repositorio:
+
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
+
+python -m pip install -r requirements.txt
+```
+
+Para instalar también las herramientas de desarrollo:
+
+```bash
+python -m pip install \
+  -c requirements-linux.lock \
+  -r requirements-dev.txt
+```
+
+El archivo de restricciones corresponde al entorno Linux de CI. La instalación con estas restricciones también fue validada localmente en macOS con Python 3.13.
+
+### Windows — PowerShell
+
+```powershell
+py -3.13 -m venv .venv
+
+.\.venv\Scripts\Activate.ps1
+
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
+```
+
+Si la política de ejecución impide activar el entorno virtual, se puede utilizar directamente su intérprete:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+```
+
+Los comandos siguientes suponen que el entorno virtual está activo.
+
+## Configuración
+
+La aplicación y Alembic utilizan las variables de entorno del proceso.
+
+El archivo `.env.example` contiene una referencia de configuración sin secretos reales. La aplicación no carga automáticamente archivos `.env`.
+
+Docker Compose sí utiliza su archivo `.env` para la configuración del entorno de contenedores.
+
+### Variables de entorno
+
+| Variable                      | Propósito                                         |
+| ----------------------------- | ------------------------------------------------- |
+| `CONCESIONARIA_DATABASE_URL`  | URL de conexión a la base de datos.               |
+| `CONCESIONARIA_JWT_SECRET`    | Secreto utilizado para firmar y validar JWT.      |
+| `CONCESIONARIA_CORS_ORIGINS`  | Orígenes exactos permitidos, separados por comas. |
+| `CONCESIONARIA_TOTP_KEY`      | Clave Fernet independiente para secretos TOTP.    |
+| `CONCESIONARIA_DATOS_DEMO`    | Activación opcional de datos ficticios.           |
+| `CONCESIONARIA_SMTP_HOST`     | Servidor SMTP.                                    |
+| `CONCESIONARIA_SMTP_PORT`     | Puerto SMTP.                                      |
+| `CONCESIONARIA_SMTP_FROM`     | Dirección remitente.                              |
+| `CONCESIONARIA_SMTP_USER`     | Usuario SMTP, cuando corresponda.                 |
+| `CONCESIONARIA_SMTP_PASSWORD` | Contraseña SMTP, cuando corresponda.              |
+| `CONCESIONARIA_SMTP_SECURITY` | Transporte `starttls` o `ssl`.                    |
+| `POSTGRES_PASSWORD`           | Contraseña de PostgreSQL en Compose.              |
+| `API_PORT`                    | Puerto local publicado por la API.                |
+| `VISOR_PORT`                  | Puerto local publicado por Adminer.               |
+
+El secreto JWT debe tener al menos 32 bytes y mantenerse estable entre reinicios y réplicas de una misma instalación.
+
+No se deben almacenar secretos, contraseñas, tokens, certificados privados ni archivos `.env` reales en Git.
+
+### Configuración local en macOS y Linux
+
+```bash
+export CONCESIONARIA_DATABASE_URL="sqlite:///./concesionaria.db"
+
+export CONCESIONARIA_JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+
+unset CONCESIONARIA_DATOS_DEMO
+```
+
+### Configuración local en PowerShell
 
 ```powershell
 $env:CONCESIONARIA_DATABASE_URL = "sqlite:///./concesionaria.db"
-$env:CONCESIONARIA_JWT_SECRET = & .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+
+$env:CONCESIONARIA_JWT_SECRET = & python -c "import secrets; print(secrets.token_urlsafe(32))"
+
 Remove-Item Env:CONCESIONARIA_DATOS_DEMO -ErrorAction SilentlyContinue
-.\.venv\Scripts\python.exe -m alembic upgrade head
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-`.env.example` muestra la variable sin secretos; la aplicacion no carga
-archivos `.env` automaticamente. `CONCESIONARIA_JWT_SECRET` debe ser estable
-entre reinicios y tener al menos 32 bytes. `CONCESIONARIA_CORS_ORIGINS` es una
-lista separada por comas de origenes exactos, sin comodines. Importar `app.main` no crea tablas. Para
-preparar una copia limpia, ejecuta siempre `alembic upgrade head` antes de
-iniciar. La revision nueva actualiza tambien una base de la revision anterior
-sin borrar registros.
+La generación del secreto anterior es apropiada para preparar un entorno local nuevo. Para conservar sesiones entre reinicios, reutilizar el secreto de ese entorno mediante un mecanismo seguro.
 
-En otra ventana, `Invoke-RestMethod http://127.0.0.1:8000/health` responde
-`{"estado":"ok"}`. Swagger esta en <http://127.0.0.1:8000/docs> y el JSON
-OpenAPI en <http://127.0.0.1:8000/openapi.json>.
+No generar un secreto diferente en cada inicio de producción.
 
-## Datos iniciales opcionales
+## Migraciones y ejecución
 
-Para practicar con ejemplos sin alterar `concesionaria.db`, detiene Uvicorn y
-crea una SQLite temporal nueva. Ejecuta todo en la misma terminal PowerShell:
+Antes de iniciar la API, preparar el esquema:
+
+```bash
+python -m alembic upgrade head
+python -m alembic current
+python -m alembic check
+```
+
+Importar `app.main` no crea automáticamente las tablas.
+
+Las migraciones permiten preparar una base nueva o actualizar una instalación existente. Antes de migrar una base con información real, realizar un respaldo y verificar la compatibilidad de la revisión.
+
+Iniciar Uvicorn:
+
+```bash
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+### Comprobar disponibilidad
+
+macOS y Linux:
+
+```bash
+curl -fsS http://127.0.0.1:8000/health
+```
+
+PowerShell:
 
 ```powershell
-$rutaDemo = Join-Path $env:TEMP ("concesionaria-demo-" + [guid]::NewGuid().ToString("N") + ".db")
-$env:CONCESIONARIA_DATABASE_URL = "sqlite:///$($rutaDemo.Replace('\', '/'))"
-.\.venv\Scripts\python.exe -m alembic upgrade head
-$env:CONCESIONARIA_DATOS_DEMO = "1"
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Se crean dos sucursales, dos clientes, once vehiculos y dos reservas. Una
-reserva esta cancelada y otra activa. La carga exige una base completamente
-vacia y no borra datos. Si `CONCESIONARIA_DATOS_DEMO` queda en `1`, un segundo
-inicio sobre esa misma base falla porque los ejemplos ya existen. Para
-comprobar persistencia, detiene Uvicorn, quita la variable y vuelve a iniciarlo
-sin cambiar `CONCESIONARIA_DATABASE_URL`:
-
-```powershell
-Remove-Item Env:CONCESIONARIA_DATOS_DEMO
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Los ejemplos cumplen el minimo de dos registros por entidad y no sustituyen
-las fixtures de pruebas.
-
-## Endpoints
-
-| Modulo | Rutas | Responsable |
-| --- | --- | --- |
-| Vehiculos | `POST /vehiculos`, `GET /vehiculos`, `GET /vehiculos/{id}`, `PATCH /vehiculos/{id}`, `DELETE /vehiculos/{id}` | Piero |
-| Sucursales | `POST /sucursales`, `GET /sucursales`, `GET /sucursales/{id}` | Gabriel |
-| Clientes | `POST /clientes`, `GET /clientes`, `GET /clientes/{id}` | Gabriel |
-| Reservas | `POST /reservas`, `GET /reservas`, `GET /reservas/{id}`, `PATCH /reservas/{id}` | Roberto |
-
-`GET /health` no cuenta como endpoint de negocio. `POST` responde 201;
-consultas y `PATCH`, 200; `DELETE /vehiculos/{id}` y `/auth/logout`, 204 sin cuerpo. Los
-errores controlados siguen
-`{"error":{"code":"...","message":"...","details":[]}}`: 400 para
-reglas, 401 para identidad ausente/invalida, 403 para permisos/origen/CSRF
-insuficientes, 404 para ausentes, 409 para conflictos y 422 para datos invalidos.
-
-La autenticacion esta en `POST /auth/registro`, `/auth/login`, `/auth/refresh`
-y `/auth/logout`. El access JWT dura cinco minutos; el refresh opaco rota y
-se guarda solo como hash. Las reservas exigen `Authorization: Bearer ...`;
-su cliente se toma del token, nunca del cuerpo. Para navegador, configura los
-origenes exactos y usa las cookies HttpOnly/SameSite=Lax y la proteccion CSRF
-descritas en [docs/autenticacion-sesiones.md](docs/autenticacion-sesiones.md).
-La app debe ejecutarse tras aplicar `alembic upgrade head`.
-
-`GET /vehiculos` filtra por `marca`, `estado`, `sucursal_id`, `precio_min` y
-`precio_max`; ordena por `precio`, `anio` o `kilometraje`; y pagina con
-`pagina` y `limite`. El total se calcula despues de filtrar y antes de
-paginar. Con la base demo nueva, esta consulta devuelve el vehiculo 1,
-`total=1` y `total_paginas=1`:
-
-```http
-GET /vehiculos?marca=toyota&estado=disponible&sucursal_id=1&ordenar_por=precio&direccion=desc&pagina=1&limite=1
-```
-
-Para CRUD y errores manuales, sigue las 33 solicitudes de
-[tests_manual/vehiculos.http](tests_manual/vehiculos.http) sobre la SQLite de
-prueba nueva indicada en ese archivo.
-
-## Capas y persistencia
-
-Una solicitud de vehiculos recorre `app/routers/vehiculos.py` (HTTP),
-`app/schemas/vehiculo.py` (DTO), `app/services/vehiculos.py` (reglas),
-`app/repositories/vehiculos.py` (consultas ORM) y `app/models.py` con
-`app/db.py` (persistencia). `_registro` en el servicio convierte el modelo
-ORM a respuesta. `app/domain/vehiculo.py` define valores permitidos.
-Reservas guarda la reserva y el estado del vehiculo en una transaccion propia.
-
-Los servicios de clientes y sucursales delegan sus consultas ORM a sus
-repositorios. Vehiculos llama a `procesar_vencimientos_en_sesion(session)`
-antes de consultar o modificar disponibilidad; el vencimiento y la operacion
-comparten la transaccion, de modo que un error revierte ambos cambios.
-
-Las relaciones son sucursal 1:N vehiculos, cliente 1:N reservas y vehiculo
-1:N reservas historicas. SQLite comprueba claves foraneas por conexion. La
-nueva migracion impide reutilizar IDs eliminados desde que se aplica; una
-base antigua no conserva informacion sobre IDs borrados antes de migrarla.
-
-## Pruebas y evidencias
-
-Las pruebas preparan SQLite temporal, aplican Alembic, crean fixtures ORM y
-pasan la misma URL a sus procesos HTTP. Para ejecutar la suite completa:
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
-
-Cubren CRUD, validaciones, reglas, filtros, orden, paginacion, vencimientos,
-claves foraneas, migracion, no reutilizacion de IDs y persistencia tras
-reiniciar Uvicorn. `limpiar_base()` se usa solo sobre bases temporales de
-prueba; no lo ejecutes sobre `concesionaria.db` ni sobre una API en uso.
-El recorrido HTTP de autenticacion y permisos se ejecuta con
-`.\.venv\Scripts\python.exe -m unittest tests.test_autenticacion_http -v`.
-Los diagramas estan en [docs/diagramas.md](docs/diagramas.md) y los casos
-reproducibles en [docs/evidencias-pruebas.md](docs/evidencias-pruebas.md).
-El servicio interno TOTP para el personal y su integración pendiente se
-describen en [docs/totp.md](docs/totp.md).
-La presentacion del proyecto es el 2 de noviembre de 2026 a las 10:05.
-
-## Docker y PostgreSQL
-
-Desde la raíz, con Docker Compose y una copia limpia, copia `.env.example` a `.env`. Asigna a `POSTGRES_PASSWORD` una clave hexadecimal generada para este entorno. Puedes generarla con `python -c "import secrets; print(secrets.token_hex(32))"`. Conserva el archivo local. Para probar el segundo factor configura también la clave Fernet indicada en [docs/totp.md](docs/totp.md).
-Configura además `CONCESIONARIA_JWT_SECRET` con al menos 32 bytes aleatorios
-estables entre recreaciones. Compose valida su presencia antes de arrancar;
-si se usa un navegador, define `CONCESIONARIA_CORS_ORIGINS` con sus orígenes
-exactos y separados por comas.
-
-```powershell
-docker compose build api
-docker compose up -d --wait
-docker compose ps -a
-docker compose logs migrar api
 Invoke-RestMethod http://127.0.0.1:8000/health
 ```
 
-Compose levanta PostgreSQL 17, espera su disponibilidad, ejecuta Alembic y arranca la API. Construye la conexión interna con el host `db`, el usuario y la base `concesionaria` y la contraseña de Compose. El puerto interno de la API es 8000. Puedes cambiar los puertos locales con `API_PORT` y `VISOR_PORT`. Adminer escucha en <http://127.0.0.1:8080> con el sistema PostgreSQL y servidor `db`. Los dos puertos publicados quedan ligados al equipo local.
-Las variables de sesión y CORS se inyectan tanto en el servicio migrador
-como en la API.
+Respuesta esperada:
 
-En una base de demostración vacía, ejecuta una vez `docker compose exec api python -m app.datos_demo`. Para verificar persistencia:
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/vehiculos/1
-docker compose up -d --no-deps --force-recreate --wait api
-Invoke-RestMethod http://127.0.0.1:8000/vehiculos/1
-docker compose down
+```json
+{
+  "estado": "ok"
+}
 ```
 
-El volumen `datos` conserva la base al detener Compose. Al actualizar, reconstruye la imagen y ejecuta `docker compose up -d --wait` para aplicar la migración antes de atender solicitudes. Las versiones de los paquetes de la imagen Linux y CI están en `requirements-linux.lock`.
+Documentación interactiva:
 
-## Verificación antes de integrar
+- Swagger UI: <http://127.0.0.1:8000/docs>
+- OpenAPI JSON: <http://127.0.0.1:8000/openapi.json>
+- ReDoc: <http://127.0.0.1:8000/redoc>
 
-Para reproducir la medición de CI, usa Linux con Python 3.13 y un entorno virtual activo. En Windows puedes ejecutar la suite con unittest; la terminación de servidores hijos puede reducir la cobertura que registra ese sistema.
+## Datos iniciales opcionales
+
+Los datos demo permiten practicar las operaciones de negocio sin utilizar información real.
+
+El seeder crea:
+
+| Entidad    | Registros |
+| ---------- | --------: |
+| Sucursales |         2 |
+| Clientes   |         2 |
+| Vehículos  |        11 |
+| Reservas   |         2 |
+
+Una reserva se encuentra cancelada y otra activa.
+
+La carga exige que las tablas de negocio estén vacías y no elimina registros existentes.
+
+Los clientes comerciales de demostración no deben confundirse con usuarios que poseen credenciales de autenticación.
+
+### Base de demostración en macOS y Linux
+
+Detener previamente Uvicorn.
+
+```bash
+DEMO_DIR="$(mktemp -d)"
+
+export CONCESIONARIA_DATABASE_URL="sqlite:///$DEMO_DIR/concesionaria-demo.db"
+
+python -m alembic upgrade head
+
+python -m app.datos_demo
+
+unset CONCESIONARIA_DATOS_DEMO
+
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+### Base de demostración en PowerShell
+
+```powershell
+$rutaDemo = Join-Path $env:TEMP ("concesionaria-demo-" + [guid]::NewGuid().ToString("N") + ".db")
+
+$env:CONCESIONARIA_DATABASE_URL = "sqlite:///$($rutaDemo.Replace('\', '/'))"
+
+python -m alembic upgrade head
+
+python -m app.datos_demo
+
+Remove-Item Env:CONCESIONARIA_DATOS_DEMO -ErrorAction SilentlyContinue
+
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+También se puede ejecutar la carga inicial mediante `CONCESIONARIA_DATOS_DEMO=1` al iniciar la API.
+
+Si esta variable permanece activa después de cargar los datos, un segundo inicio sobre la misma base falla porque los ejemplos ya existen.
+
+Para verificar persistencia, detener y reiniciar Uvicorn conservando la URL de la base y desactivando la carga demo.
+
+Los datos de demostración no sustituyen las fixtures de testing.
+
+## Modelo de datos y persistencia
+
+Consultar [docs/diagramas.md](docs/diagramas.md) para la especificación y las evidencias correspondientes.
+
+## Endpoints de negocio
+
+Consultar [CONTRATO.md](CONTRATO.md) para la especificación y las evidencias correspondientes.
+
+## Autenticación y autorización
+
+Consultar [docs/autenticacion-sesiones.md](docs/autenticacion-sesiones.md) para la especificación y las evidencias correspondientes.
+
+## Recuperación segura de contraseña
+
+Consultar [docs/recuperacion-contrasena.md](docs/recuperacion-contrasena.md) para la especificación y las evidencias correspondientes.
+
+## Respuestas y errores
+
+Consultar [CONTRATO.md](CONTRATO.md) para la especificación y las evidencias correspondientes.
+
+## Testing automatizado
+
+Las pruebas se ejecutan con unittest y se clasifican en tres niveles:
+
+| Nivel       | Características                                                                 | Pruebas |
+| ----------- | ------------------------------------------------------------------------------- | ------: |
+| Unitarias   | Componentes aislados, hashing, JWT y transporte SMTP simulado.                  |      66 |
+| Integración | Servicios, repositorios, ORM, migraciones y TestClient.                         |     205 |
+| E2E         | Servidores HTTP reales, procesos independientes y SMTP real cuando corresponde. |      23 |
+| **Total**   |                                                                                 | **294** |
+
+Las pruebas utilizan bases de datos temporales y datos ficticios.
+
+Los módulos más recientes aplican migraciones reales de Alembic. Algunos módulos históricos utilizan la creación de esquema mediante SQLAlchemy.
+
+No ejecutar `limpiar_base()` sobre la base de desarrollo habitual ni sobre una instalación con información real.
+
+### Preparación
+
+Activar el entorno virtual e instalar las dependencias de desarrollo.
+
+```bash
+python -m pip install -c requirements-linux.lock -r requirements-dev.txt
+```
+
+Para las pruebas E2E de recuperación, comprobar también:
+
+```bash
+docker info
+openssl version
+```
+
+Docker debe estar en funcionamiento.
+
+Las pruebas SMTP automatizadas utilizan una imagen Mailpit fijada por digest, puertos dinámicos locales y certificados TLS temporales.
+
+No requieren un contenedor Mailpit iniciado manualmente.
+
+### Pruebas unitarias
+
+```bash
+python -m unittest -v tests.test_correo tests.test_password_reset_jwt tests.test_passwords tests.test_security tests.test_openapi
+```
+
+Resultado local verificado:
 
 ```text
-python -m pip install -c requirements-linux.lock -r requirements-dev.txt
-ruff check app alembic tests
-ruff format --check app alembic tests
+51 pruebas unitarias originales: OK (0.531s, medición anterior).
+15 pruebas de contrato OpenAPI: OK (0.028s, medición posterior).
+Total del nivel: 66; sin medición conjunta independiente.
+```
+
+### Pruebas de integración
+
+Comando para macOS y Linux:
+
+```bash
+python -m unittest -v \
+  tests.test_autenticacion_http.PruebasAutenticacionHTTP.test_ciclo_de_sesion_in_process \
+  tests.test_autorizacion \
+  tests.test_base_piero.PruebasBasePiero.test_migracion_de_base_existente_conserva_datos_e_ids \
+  tests.test_clientes \
+  tests.test_credenciales_migracion \
+  tests.test_orm_integracion \
+  tests.test_password_reset_http \
+  tests.test_password_reset_orm \
+  tests.test_password_reset_repository \
+  tests.test_password_reset_service \
+  tests.test_rate_limit \
+  tests.test_rate_limit_http \
+  tests.test_reservas.PruebasServicioReservas \
+  tests.test_seguridad_respuestas_auth \
+  tests.test_sucursales \
+  tests.test_totp \
+  tests.test_usuarios_autenticacion \
+  tests.test_usuarios_orm \
+  tests.test_vehiculos.PruebasReglasConORM \
+  tests.test_vehiculos_orm.PruebasVehiculosORM.test_error_vehiculo_revierte_vencimiento
+```
+
+En PowerShell, ejecutar los mismos argumentos en una sola línea o sustituir los caracteres de continuación por acentos graves.
+
+```text
+Ran 205 tests in 48.497s
+
+OK
+```
+
+### Pruebas End-to-End
+
+```bash
+python -m unittest -v \
+  tests.test_autenticacion_http.PruebasAutenticacionHTTP.test_dos_renovaciones_simultaneas_restringen_la_familia \
+  tests.test_autenticacion_http.PruebasAutenticacionHTTP.test_recorrido_completo_y_revocacion \
+  tests.test_autorizacion_e2e \
+  tests.test_base_piero.PruebasBasePiero.test_migracion_integridad_y_http \
+  tests.test_password_reset_e2e \
+  tests.test_reservas.PruebasReservasHTTP \
+  tests.test_vehiculos.PruebasVehiculosHTTP \
+  tests.test_vehiculos_orm.PruebasVehiculosORM.test_crud_consulta_reglas_y_vencimiento
+```
+
+```text
+Ran 23 tests in 13.269s
+
+OK
+```
+
+### Suite completa
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Resultado esperado para la revisión documentada:
+
+```text
+Ran 294 tests
+
+OK
+```
+
+Los tiempos de ejecución dependen del equipo y del entorno.
+
+### Escenarios críticos
+
+Las pruebas comprueban, entre otros comportamientos:
+
+- Registro e inicio de sesión.
+- Contraseñas correctas e incorrectas.
+- Bloqueo temporal por intentos fallidos.
+- JWT alterados, expirados o de propósito incorrecto.
+- Autorización mediante roles y permisos.
+- Respuestas HTTP 401 y 403.
+- Rotación y reutilización de refresh tokens.
+- Cierre de sesión y revocación.
+- Recuperación mediante correo SMTP real.
+- Rechazo de tokens de recuperación reutilizados.
+- Invalidación de contraseñas y sesiones anteriores.
+- Transacciones y rollback.
+- Concurrencia y restricciones de unicidad.
+- CRUD, filtros, orden y paginación.
+- Persistencia tras reiniciar procesos.
+- Migraciones y relaciones ORM.
+
+## Cobertura y calidad
+
+Ejecutar:
+
+```bash
+python -m ruff check .
+python -m ruff format --check .
+
 python -m coverage erase
 python -m coverage run -m unittest discover -s tests -v
 python -m coverage combine
 python -m coverage report
 python -m coverage xml
+python -m coverage html
 ```
 
-El workflow `verificar.yml` ejecuta los controles en PR y en main. Mide las líneas de `app`, incluidos los subprocesos instrumentados, exige un 85 % y guarda `coverage.xml`. En un entorno limpio también construye la imagen, migra PostgreSQL, carga datos ficticios y compara el mismo vehículo antes y después de recrear la API. Los E2E de autenticación, recuperación y permisos se incorporarán al integrar cuentas y sesiones.
+Resultados locales de referencia:
+
+| Indicador               | Resultado |
+| ----------------------- | --------: |
+| Sentencias medidas      |      1703 |
+| Sentencias cubiertas    |      1574 |
+| Sentencias no cubiertas |       129 |
+| Cobertura global        |   92,43 % |
+| Umbral mínimo           |      85 % |
+| Pruebas aprobadas       |       294 |
+| Errores de Ruff         |         0 |
+
+Coverage mide las sentencias del código de aplicación e incluye los subprocesos instrumentados.
+
+La cobertura obtenida supera el umbral exigido en 7,43 puntos porcentuales.
+
+Para reproducir la medición de CI se recomienda Linux con Python 3.13. En Windows, la terminación de procesos hijos puede afectar la cobertura registrada.
+
+Los informes generados son:
+
+- `coverage.xml`.
+- `htmlcov/index.html`.
+
+Estos informes pueden utilizarse como evidencia local sin incorporar archivos temporales o secretos al repositorio.
+
+## Docker y PostgreSQL
+
+Docker Compose permite ejecutar:
+
+- API FastAPI.
+- PostgreSQL 17.
+- Servicio de migraciones Alembic.
+- Adminer como visor de base de datos.
+
+### Preparar configuración
+
+macOS y Linux:
+
+```bash
+cp .env.example .env
+```
+
+PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Completar localmente `POSTGRES_PASSWORD` y `CONCESIONARIA_JWT_SECRET` con valores aleatorios independientes.
+
+Una clave hexadecimal se puede generar mediante:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Si se utiliza TOTP, configurar también una clave Fernet independiente:
+
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+No publicar los valores generados.
+
+### Construcción y ejecución
+
+```bash
+docker compose build api
+docker compose up -d --wait
+docker compose ps -a
+docker compose logs migrar api
+```
+
+Comprobar disponibilidad:
+
+```bash
+curl -fsS http://127.0.0.1:8000/health
+```
+
+Compose espera la disponibilidad de PostgreSQL, ejecuta Alembic y posteriormente inicia la API.
+
+La conexión interna utiliza el host `db`, el usuario y la base `concesionaria`, y la contraseña configurada.
+
+El puerto interno de la API es 8000.
+
+Los puertos locales pueden configurarse mediante `API_PORT` y `VISOR_PORT`.
+
+Adminer está disponible por defecto en:
+
+<http://127.0.0.1:8080>
+
+Utilizar el sistema PostgreSQL y el servidor `db`.
+
+Los puertos publicados permanecen ligados al equipo local.
+
+### Comprobar persistencia
+
+Sobre una base de demostración vacía:
+
+```bash
+docker compose exec api python -m app.datos_demo
+```
+
+Consultar una sucursal pública antes de recrear la API:
+
+```bash
+curl -fsS http://127.0.0.1:8000/sucursales/1
+```
+
+Recrear únicamente el contenedor de la API:
+
+```bash
+docker compose up -d --no-deps --force-recreate --wait api
+```
+
+Consultar nuevamente la misma sucursal:
+
+```bash
+curl -fsS http://127.0.0.1:8000/sucursales/1
+```
+
+El registro debe conservar sus datos e identificador.
+
+El listado y el detalle de vehículos son públicos. La comprobación de persistencia puede consultar el mismo vehículo sin sesión antes y después de recrear la API. Crear, modificar y eliminar vehículos requiere personal con permiso inventario:escribir y MFA.
+
+Verificar el esquema:
+
+```bash
+docker compose exec api python -m alembic check
+```
+
+Detener los servicios:
+
+```bash
+docker compose down
+```
+
+El volumen `datos` conserva la información al detener Compose.
+
+No utilizar `docker compose down --volumes` sobre una instalación cuya información deba conservarse.
+
+### Validación adicional en PostgreSQL
+
+La implementación de identidad y recuperación fue comprobada en una instancia temporal de PostgreSQL 17.12.
+
+Se verificaron:
+
+- Aplicación de las nueve migraciones.
+- Consistencia entre el esquema y los modelos ORM.
+- Registro y almacenamiento Argon2id.
+- Creación de sesiones independientes.
+- Recuperación y revocación de sesiones.
+- Consumo concurrente de tokens de recuperación.
+- Límites concurrentes de solicitudes.
+- Rollback ante fallos de revocación.
+
+Estas comprobaciones complementan la suite automatizada, que utiliza principalmente SQLite temporal.
+
+No representan todavía una validación del despliegue institucional.
+
+## Integración continua
+
+El workflow `.github/workflows/verificar.yml` está configurado para ejecutarse en Pull Requests y cambios de `main`.
+
+Incluye:
+
+1. Preparación de Python 3.13.
+2. Instalación de dependencias restringidas.
+3. Análisis estático mediante Ruff.
+4. Comprobación de formato.
+5. Ejecución de pruebas automatizadas.
+6. Medición y publicación de cobertura.
+7. Construcción de la imagen Docker.
+8. Migración de PostgreSQL.
+9. Comprobación de persistencia tras recrear la API.
+
+La cobertura mínima configurada es del 85 %.
+
+### Estado de integración
+
+La suite local de la revisión documentada se encuentra aprobada.
+
+La ejecución definitiva del workflow sobre la rama integrada todavía debe confirmarse.
+
+El paso de persistencia consulta `/vehiculos/1` sin autenticación, de acuerdo con el catálogo público. El resultado remoto se comprueba en GitHub Actions.
+
+La publicación en GHCR y la promoción de imágenes requieren una revisión validada y la coordinación del equipo.
 
 ## Preparación de Kubero UCT
 
-Tras autorizar la publicación, identifica la imagen validada en GHCR por el SHA del commit y registra su digest. En el entorno Production asignado, crea la aplicación desde esa revisión, configura HTTPS y el puerto interno 8000. Conecta el complemento PostgreSQL mediante el secreto `CONCESIONARIA_DATABASE_URL` con esquema `postgresql+psycopg://`; toma del panel el host interno, usuario y base. Configura la clave TOTP y los secretos de los módulos integrados en el entorno.
+El despliegue institucional debe utilizar una imagen validada y una revisión identificable.
 
-Ejecuta `python -m alembic upgrade head` con la imagen de la revisión antes de promoverla. Comprueba `/health`, una consulta al catálogo y la persistencia tras reiniciar. Registra URL, revisión y ejecución de Actions. Para revertir, verifica primero que el esquema activo sea compatible con la imagen previa; si requiere recuperar datos, prepara y comprueba el respaldo antes de cambiar de versión. La promoción institucional y la publicación en GHCR requieren autorización del equipo.
+Procedimiento previsto:
+
+1. Identificar la imagen validada en GHCR.
+2. Registrar el SHA del commit y el digest de la imagen.
+3. Configurar la aplicación en el entorno institucional asignado.
+4. Configurar HTTPS y el puerto interno 8000.
+5. Conectar PostgreSQL mediante `CONCESIONARIA_DATABASE_URL`.
+6. Inyectar los secretos JWT, TOTP y SMTP correspondientes.
+7. Configurar los orígenes CORS y los proxies confiables.
+8. Ejecutar las migraciones antes de promover la revisión.
+9. Comprobar `/health`, autorización y persistencia.
+10. Registrar la URL, revisión, logs y ejecución de CI.
+
+La URL de PostgreSQL debe utilizar el esquema `postgresql+psycopg://` y los datos de conexión proporcionados por el entorno institucional.
+
+Los servicios SMTP de pruebas no deben quedar expuestos públicamente.
+
+Antes de revertir una versión, verificar que el esquema activo sea compatible con la imagen anterior. Cuando corresponda, preparar y comprobar los respaldos antes de modificar el esquema.
+
+El despliegue, la publicación definitiva de la imagen y el procedimiento de rollback institucional están pendientes de evidencia.
+
+## Documentación complementaria
+
+| Documento                                                  | Contenido                               |
+| ---------------------------------------------------------- | --------------------------------------- |
+| [CONTRATO.md](CONTRATO.md)                                 | Contrato de la API y reglas de negocio. |
+| [PROGRESO.md](PROGRESO.md)                                 | Historial de entregas y avances.        |
+| [Diagramas](docs/diagramas.md)                             | Modelo de datos y arquitectura.         |
+| [Autenticación y sesiones](docs/autenticacion-sesiones.md) | JWT, refresh, cookies y autorización.   |
+| [Clientes y sucursales](docs/clientes-sucursales.md)       | Validaciones y operaciones.             |
+| [Reservas](docs/reservas.md)                               | Reglas y operaciones de reservas.       |
+| [TOTP](docs/totp.md)                                       | Segundo factor de autenticación.        |
+| [Evidencias de pruebas](docs/evidencias-pruebas.md)        | Casos reproducibles y resultados.       |
+| [Avance de Piero](docs/avance-piero.md)                    | Contribución individual.                |
+| [Avance de Gabriel](docs/avance-gabriel.md)                | Contribución individual.                |
+| [Avance de Roberto](docs/avance-roberto.md)                | Contribución individual.                |
+
+Las solicitudes HTTP de demostración se encuentran en `tests_manual/`.
+
+## Referencias y asistencia técnica
+
+- [FastAPI](https://fastapi.tiangolo.com/)
+- [SQLAlchemy](https://docs.sqlalchemy.org/)
+- [Alembic](https://alembic.sqlalchemy.org/)
+- [Pydantic](https://docs.pydantic.dev/)
+- [Argon2-cffi](https://argon2-cffi.readthedocs.io/)
+- [PyJWT](https://pyjwt.readthedocs.io/)
+- [PyOTP](https://pyauth.github.io/pyotp/)
+- [Fernet](https://cryptography.io/en/latest/fernet/)
+- [Mailpit](https://mailpit.axllent.org/)
+- [Coverage](https://coverage.readthedocs.io/)
+- [Ruff](https://docs.astral.sh/ruff/)
+- [Docker](https://docs.docker.com/)
+
+Durante el desarrollo de la contribución de Gabriel se utilizó asistencia de ChatGPT para planificación, explicación técnica, propuestas de implementación, revisión de seguridad, diseño de pruebas y preparación de documentación.
+
+Los cambios se sometieron a revisión y ejecución local antes de incorporarse mediante commits descriptivos.
+
+Cada integrante es responsable de comprender, verificar y defender las decisiones técnicas correspondientes a su contribución.
+
+## Recuperación de contraseña
+
+Consultar [la guía de recuperación](docs/recuperacion-contrasena.md).
+
+### Actualización de evidencia OpenAPI — 29/11/2026
+
+La validación local posterior al sexto commit incorpora 15 pruebas estáticas de contrato en `tests/test_openapi.py`, incluidas en el nivel unitario (51 anteriores + 15 de contrato). La suite completa registró 294 pruebas aprobadas en 84.060 segundos, sin fallos ni errores, con 92,43 % de cobertura (1703 sentencias, 1574 cubiertas y 129 sin cubrir). Se verificaron 23 operaciones (15 de negocio, 7 de autenticación y health), esquemas comunes de error, seguridad Bearer, respuestas 204 sin cuerpo, modelos de sesión y Retry-After. Ruff confirmó 101 archivos formateados. La medición anterior de 279 pruebas y 92,39 % se conserva como referencia histórica del sexto commit. Estos resultados son locales; no acreditan CI remoto ni despliegue.
