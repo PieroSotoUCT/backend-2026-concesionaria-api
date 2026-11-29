@@ -1,6 +1,7 @@
 """Pruebas E2E de recuperacion mediante un servidor HTTP independiente."""
 
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -9,46 +10,8 @@ import unittest
 from urllib.error import URLError
 
 from tests.soporte_bd import PROJECT_ROOT, entorno_base_temporal
+from tests.soporte_smtp import REMITENTE, consultar_buzon, servidor_smtp
 from tests.test_autenticacion_http import solicitar
-
-
-SERVIDOR_PRUEBA = """
-import json
-import sys
-from pathlib import Path
-
-import uvicorn
-
-from app.main import app
-from app.services import recuperacion
-
-
-class CorreoPrueba:
-    def enviar_recuperacion(self, destinatario, token):
-        destino = Path(sys.argv[2])
-        temporal = destino.with_suffix(".tmp")
-
-        temporal.write_text(
-            json.dumps({
-                "destinatario": destinatario,
-                "token": token,
-            }),
-            encoding="utf-8",
-        )
-
-        temporal.replace(destino)
-
-
-recuperacion.obtener_servicio_correo = CorreoPrueba
-
-uvicorn.run(
-    app,
-    host="127.0.0.1",
-    port=int(sys.argv[1]),
-    log_level="warning",
-    proxy_headers=False,
-)
-"""
 
 
 class PruebasRecuperacionE2E(unittest.TestCase):
@@ -59,7 +22,8 @@ class PruebasRecuperacionE2E(unittest.TestCase):
     def setUp(self):
         self.entorno, ruta = self.enterContext(entorno_base_temporal())
 
-        self.buzon = ruta.parent / "correo.json"
+        configuracion, self.buzon = self.enterContext(servidor_smtp(ruta.parent / "smtp"))
+        self.entorno.update(configuracion)
 
         subprocess.run(
             [sys.executable, "-m", "alembic", "upgrade", "head"],
@@ -79,10 +43,16 @@ class PruebasRecuperacionE2E(unittest.TestCase):
         self.proceso = subprocess.Popen(
             [
                 sys.executable,
-                "-c",
-                SERVIDOR_PRUEBA,
+                "-m",
+                "uvicorn",
+                "app.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
                 str(puerto),
-                str(self.buzon),
+                "--log-level",
+                "warning",
+                "--no-proxy-headers",
             ],
             cwd=PROJECT_ROOT,
             env=self.entorno,
@@ -174,27 +144,25 @@ class PruebasRecuperacionE2E(unittest.TestCase):
             "no-store",
         )
 
-        limite = time.monotonic() + 10
-
+        limite = time.monotonic() + 20
         while time.monotonic() < limite:
-            if self.buzon.exists():
-                mensaje = json.loads(self.buzon.read_text(encoding="utf-8"))
-
-                self.assertEqual(
-                    mensaje["destinatario"],
-                    self.CORREO,
-                )
-
-                token = mensaje["token"]
-
-                self.assertTrue(token)
+            bandeja = consultar_buzon(self.buzon, "/api/v1/messages")
+            for resumen in bandeja["messages"]:
+                if not any(d["Address"] == self.CORREO for d in resumen["To"]):
+                    continue
+                mensaje = consultar_buzon(self.buzon, f"/api/v1/message/{resumen['ID']}")
+                self.assertEqual(mensaje["From"]["Address"], REMITENTE)
+                self.assertEqual(mensaje["Subject"], "Recuperacion de contrasena - Concesionaria")
+                texto = mensaje["Text"]
+                self.assertIn("15 minutos", texto)
+                self.assertIn("una vez", texto)
+                coincidencias = re.findall(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", texto)
+                self.assertEqual(len(coincidencias), 1)
+                token = coincidencias[0]
                 self.assertNotIn(token, json.dumps(cuerpo))
-
                 return token
-
-            time.sleep(0.05)
-
-        self.fail("No se recibio el correo de prueba")
+            time.sleep(0.1)
+        self.fail("No se recibio el correo SMTP de prueba")
 
     def _restablecer(self, token):
         return solicitar(
@@ -287,6 +255,9 @@ class PruebasRecuperacionE2E(unittest.TestCase):
             cuerpo["error"]["code"],
             "INVALID_PASSWORD_RESET_TOKEN",
         )
+
+        estado, _, _ = self._login(self.PASSWORD)
+        self.assertEqual(estado, 401)
 
         estado, nueva_sesion, _ = self._login(self.NUEVA_PASSWORD)
 
