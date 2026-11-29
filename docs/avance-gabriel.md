@@ -322,8 +322,6 @@ Pull Request: [#5 — backend-2026-concesionaria-api](https://github.com/PieroSo
 
 Rama de origen:
 
-`feat/parte-2-clientes-sucursales`
-
 Rama de destino:
 
 `main`
@@ -363,3 +361,408 @@ proceso de recuperacion de cliente, el servicio compartido ofrece
 solo despues de validar el mecanismo de recuperacion; invalida versiones de
 access y todas las familias refresh del cliente. El contrato completo esta en
 [`autenticacion-sesiones.md`](autenticacion-sesiones.md).
+---
+
+# Avance de Gabriel — Entrega III
+
+## 1. Identificación
+
+- Integrante: Gabriel Rivas Sánchez.
+- Proyecto: backend-2026-concesionaria-api.
+- Rama: `feat/entrega-iii-gabriel`.
+- Fecha de validación local: 29 de noviembre de 2026.
+- Revisión de implementación: `6c579c8`.
+
+## 2. Continuidad de las entregas
+
+### Entrega I
+
+Responsabilidades principales:
+
+- Implementación del módulo de clientes.
+- Implementación del módulo de sucursales.
+- Entidades del dominio.
+- DTO de entrada y salida.
+- Repositorios.
+- Servicios y validaciones.
+- Endpoints HTTP.
+- Pruebas de comportamiento.
+
+### Entrega II
+
+- Adaptación de clientes y sucursales a SQLAlchemy ORM.
+- Integración con la persistencia compartida.
+- Conservación de los contratos HTTP.
+- Validación de restricciones de integridad.
+- Pruebas con bases de datos temporales.
+- Documentación de entidades y relaciones.
+
+### Entrega III
+
+- Identidad de autenticación independiente.
+- Entidad Usuario y migraciones.
+- Registro público mediante correo electrónico.
+- Protección de contraseñas mediante Argon2id.
+- Estado de cuenta y limitación de intentos.
+- Consulta de identidad autenticada.
+- Autorización de clientes y sucursales.
+- Recuperación segura de contraseña.
+- Revocación de sesiones tras restablecimiento.
+- Integración SMTP.
+- Pruebas unitarias, de integración y E2E.
+- Actualización de documentación técnica.
+
+## 3. Integración con el equipo
+
+La rama de trabajo se creó desde main después de incorporar la contribución de Piero correspondiente al PR número 10.
+
+Revisión de main utilizada como base:
+
+`43d64ad59c7ffff2bb466f567c0a5df994024519`
+
+Posteriormente se integró localmente la rama:
+
+`origin/feat/entrega-iii-roberto`
+
+Commit de integración:
+
+`00c94c0`
+
+La integración permitió trabajar sobre los contratos compartidos de autenticación, sesiones y persistencia sin duplicar las responsabilidades de los demás integrantes.
+
+El commit de integración no se contabiliza como uno de los seis commits individuales de implementación.
+
+## 4. Distribución de responsabilidades
+
+| Integrante | Responsabilidades principales |
+| --- | --- |
+| Gabriel Rivas | Identidad, credenciales, clientes, sucursales y recuperación de contraseña. |
+| Roberto González | JWT de acceso, refresh tokens, sesiones, rotación, revocación y reservas. |
+| Piero Soto | TOTP, autorización de inventario, contenedores, CI/CD e infraestructura. |
+
+Las responsabilidades compartidas requieren coordinación mediante contratos de servicios, modelos y migraciones.
+
+## 5. Commits individuales de Entrega III
+
+### Commit 1
+
+`ab1bc92`
+
+`feat(auth): implementar hashing Argon2id y compatibilidad PBKDF2`
+
+Contribuciones:
+
+- Incorporación de Argon2id.
+- Política de contraseñas entre 12 y 128 caracteres.
+- Verificación de credenciales.
+- Compatibilidad con hashes PBKDF2 heredados.
+- Detección de hashes que requieren actualización.
+- Once pruebas específicas de contraseñas.
+
+Resultado acumulado: 83 pruebas aprobadas.
+
+### Commit 2
+
+`fbf54da`
+
+`feat(usuarios): incorporar entidad Usuario y migracion ORM`
+
+- Identidad independiente de Cliente.
+- Correo de autenticación único.
+- Asociación opcional y única con Cliente.
+- Restricciones de rol y estado.
+- Contadores de intentos fallidos.
+- Bloqueo temporal.
+- Migración de cuentas existentes.
+- Catorce pruebas ORM específicas.
+
+Resultado acumulado: 97 pruebas aprobadas.
+
+### Commit 3
+
+`e5ed8ea`
+
+`feat(auth): implementar registro por correo y seguridad de credenciales`
+
+- Registro público mediante correo.
+- Asignación del rol cliente desde el servidor.
+- Normalización del correo de autenticación.
+- Creación transaccional de Cliente y Usuario.
+- Inicio de sesión mediante correo y contraseña.
+- Respuesta genérica ante credenciales incorrectas.
+- Limitación de intentos de autenticación.
+- Actualización de hashes heredados.
+- Integración con sesiones y revocación.
+- Dieciocho pruebas de autenticación de usuarios.
+
+Resultado acumulado: 115 pruebas aprobadas.
+
+### Commit 4
+
+`4a227d4`
+
+`feat(auth): implementar usuario actual y autorizacion por permisos`
+
+- Endpoint GET /auth/me.
+- Validación del estado persistido de Usuario.
+- Verificación de vigencia de sesiones.
+- Autorización mediante permisos.
+- Control de propiedad de clientes.
+- Protección de creación de sucursales.
+- Integración con permisos de inventario.
+- Diferenciación entre HTTP 401 y HTTP 403.
+- Veintitrés pruebas de autorización.
+
+Resultado acumulado: 138 pruebas aprobadas.
+
+### Commit 5
+
+`a65e144`
+
+`feat(auth): implementar recuperacion segura de contrasena y revocacion de sesiones`
+
+- Consolidación de credenciales en Usuario.
+- Eliminación de la contraseña heredada de Cliente.
+- Persistencia de tokens de recuperación.
+- JWT con propósito y audiencia específicos.
+- Vigencia de quince minutos.
+- Almacenamiento de huellas SHA-256.
+- Consumo único y transaccional.
+- Actualización de contraseña mediante Argon2id.
+- Revocación de sesiones anteriores.
+- Invalidación de otros tokens de recuperación.
+- Servicio SMTP con STARTTLS o TLS implícito.
+- Limitación persistida de solicitudes por IP.
+- Respuestas genéricas de recuperación.
+- Protección de información sensible en respuestas.
+- Pruebas de concurrencia y rollback.
+
+Resultado acumulado: 278 pruebas aprobadas.
+
+### Commit 6
+
+`6c579c8`
+
+`test(e2e): validar recuperacion SMTP real y autorizacion HTTP`
+
+- Infraestructura SMTP automatizada mediante Mailpit.
+- Imagen Docker fijada mediante digest.
+- Certificados temporales para STARTTLS.
+- Recepción y lectura real de correos.
+- Sustitución del doble de correo en recuperación E2E.
+- Verificación del rechazo de tokens reutilizados.
+- Verificación del rechazo de contraseñas anteriores.
+- Invalidación de sesiones previas.
+- Prueba HTTP externa de autorización administrativa.
+- Limpieza de recursos temporales.
+
+Resultado acumulado: 279 pruebas aprobadas.
+
+## 6. Cumplimiento del requisito de commits
+
+| Indicador | Resultado |
+| --- | ---: |
+| Mínimo individual exigido | 5 |
+| Commits individuales realizados | 6 |
+| Commits adicionales sobre el mínimo | 1 |
+
+Los seis commits contienen cambios funcionales o pruebas significativas de Entrega III.
+
+La actualización documental constituye un conjunto de cambios posterior, todavía pendiente de confirmar al redactar este apartado.
+
+La integración remota de la rama y su Pull Request requieren verificación independiente.
+
+## 7. Decisiones técnicas
+
+### 7.1. Separación entre Cliente y Usuario
+
+Cliente representa la información comercial.
+
+Usuario representa la identidad de autenticación.
+
+Esta separación permite administrar clientes sin credenciales y cuentas de personal sin asociación comercial.
+
+Las restricciones ORM protegen la coherencia entre el rol y la asociación con Cliente.
+
+### 7.2. Protección de contraseñas
+
+Se utiliza Argon2id para las contraseñas nuevas.
+
+Las credenciales heredadas pueden verificarse mediante PBKDF2 y actualizarse después de una autenticación exitosa.
+
+Las contraseñas no se almacenan en texto plano.
+
+### 7.3. Limitación de intentos
+
+El inicio de sesión incorpora un máximo de cinco intentos fallidos y un bloqueo temporal de quince minutos.
+
+Las respuestas de autenticación no distinguen públicamente entre una cuenta inexistente y una contraseña incorrecta.
+
+La recuperación utiliza límites independientes para evitar que sus solicitudes bloqueen directamente el inicio de sesión.
+
+### 7.4. Autorización
+
+La autenticación verifica identidad y vigencia de sesión.
+
+La autorización comprueba permisos y propiedad de recursos.
+
+Las dependencias compartidas permiten aplicar estos controles sin duplicarlos en cada servicio de negocio.
+
+### 7.5. Recuperación de contraseña
+
+El token de recuperación utiliza una audiencia y un propósito diferentes de los access tokens.
+
+La base de datos almacena su huella y su estado de consumo.
+
+El JWT firmado por sí solo no garantiza el uso único.
+
+Por ello, el consumo se verifica y actualiza mediante persistencia transaccional.
+
+### 7.6. Atomicidad y revocación
+
+El restablecimiento coordina dentro de una transacción:
+
+1. Consumo del token.
+2. Actualización del hash de contraseña.
+3. Incremento de la versión de autenticación.
+4. Revocación de refresh tokens anteriores.
+5. Invalidación de otros tokens de recuperación.
+
+Si una operación falla, se revierten los cambios asociados.
+
+La comprobación de la versión persistida permite rechazar access tokens emitidos antes del restablecimiento.
+
+### 7.7. Limitación de solicitudes de recuperación
+
+Se aplican dos controles independientes:
+
+- Tres solicitudes por cuenta en quince minutos.
+- Diez solicitudes por IP en quince minutos.
+
+La dirección IP se representa mediante una huella HMAC-SHA256.
+
+El contador por IP se actualiza mediante operaciones atómicas compatibles con SQLite y PostgreSQL.
+
+La configuración de proxies confiables debe verificarse en el entorno institucional.
+
+### 7.8. SMTP real en pruebas E2E
+
+Las pruebas unitarias utilizan dobles controlados cuando corresponde aislar el comportamiento del servicio.
+
+Las pruebas E2E de recuperación utilizan el servicio SMTP real de la aplicación y un contenedor Mailpit.
+
+Esto permite verificar el recorrido completo desde la solicitud HTTP hasta la recepción y utilización del token.
+
+## 8. Migraciones aportadas
+
+Consultar [diagramas.md](diagramas.md) para la especificación y las evidencias correspondientes.
+
+## 9. Endpoints de responsabilidad directa
+
+Consultar [autenticacion-sesiones.md](autenticacion-sesiones.md) para la especificación y las evidencias correspondientes.
+
+## 10. Matriz de autorización
+
+Consultar [../CONTRATO.md](../CONTRATO.md) para la especificación y las evidencias correspondientes.
+
+## 11. Resultados de validación
+
+### Suite integrada
+
+| Nivel | Pruebas aprobadas |
+| --- | ---: |
+| Unitarias | 66 |
+| Integración | 205 |
+| E2E | 23 |
+| Total | 294 |
+
+Cobertura global: 92,43 %.
+
+Umbral exigido: 85 %.
+
+Diferencia favorable: 7,43 puntos porcentuales.
+
+Estos resultados corresponden a la suite integrada del equipo, no exclusivamente a pruebas de autoría individual.
+
+### Evolución durante la implementación
+
+| Etapa | Pruebas aprobadas |
+| --- | ---: |
+| Base de Piero | 62 |
+| Integración local de Roberto | 72 |
+| Commit individual 1 | 83 |
+| Commit individual 2 | 97 |
+| Commit individual 3 | 115 |
+| Commit individual 4 | 138 |
+| Commit individual 5 | 278 |
+| Commit individual 6 | 279 |
+| Commit individual 7 (`90fd884`) — Contrato OpenAPI | 294 |
+
+### Calidad estática
+
+- Ruff check: aprobado.
+- Ruff format check: aprobado.
+- Cobertura global: aprobada.
+- Pruebas completas: aprobadas.
+- Limpieza de infraestructura SMTP: comprobada.
+
+## 12. Validación complementaria en PostgreSQL
+
+Consultar [evidencias-pruebas.md](evidencias-pruebas.md) para la especificación y las evidencias correspondientes.
+
+## 13. Retroalimentación y continuidad
+
+Se conservaron los contratos comerciales y las responsabilidades desarrolladas durante las entregas anteriores.
+
+Se incorporaron mejoras de persistencia, seguridad, autorización, transacciones y pruebas automatizadas.
+
+No se atribuyen estas mejoras a comentarios específicos del docente sin disponer de un registro verificable de dichos comentarios.
+
+La retroalimentación formal deberá incorporarse cuando exista evidencia disponible.
+
+## 14. Limitaciones y coordinación pendiente
+
+- Integración remota de la rama mediante Pull Request.
+- Validación de GitHub Actions sobre la revisión integrada.
+- Coordinación de las comprobaciones HTTP protegidas del pipeline.
+- Integración HTTP completa del login de personal mediante TOTP.
+- Clave foránea física entre FactorTotp y Usuario.
+- Configuración institucional de secretos y proxies.
+- Validación del despliegue en Kubero.
+- Verificación de persistencia y recuperación institucional.
+
+Los resultados locales no sustituyen las evidencias de integración y despliegue remoto.
+
+## 15. Uso de herramientas de asistencia
+
+Se utilizó ChatGPT como herramienta de asistencia para:
+
+- Planificación de la implementación.
+- Explicación de conceptos y comandos.
+- Propuestas de código y documentación.
+- Diagnóstico de errores.
+- Diseño y revisión de pruebas.
+- Análisis de resultados.
+- Preparación de la defensa técnica.
+
+Las propuestas fueron incorporadas al entorno local, ejecutadas y verificadas mediante las herramientas del proyecto.
+
+Las contribuciones de otros integrantes se mantienen diferenciadas de las responsabilidades individuales.
+
+El uso de asistencia no sustituye la comprensión del código ni la responsabilidad sobre su implementación y defensa.
+
+## 16. Referencias
+
+- [README](../README.md).
+- [Contrato compartido](../CONTRATO.md).
+- [Progreso del equipo](../PROGRESO.md).
+- [Clientes y sucursales](clientes-sucursales.md).
+- [Autenticación y sesiones](autenticacion-sesiones.md).
+- [Recuperación de contraseña](recuperacion-contrasena.md).
+- [Segundo factor TOTP](totp.md).
+- [Diagramas](diagramas.md).
+- [Evidencias de pruebas](evidencias-pruebas.md).
+
+### Actualización de evidencia OpenAPI — 29/11/2026
+
+La validación local posterior al sexto commit incorpora 15 pruebas estáticas de contrato en `tests/test_openapi.py`, incluidas en el nivel unitario (51 anteriores + 15 de contrato). La suite completa registró 294 pruebas aprobadas en 84.060 segundos, sin fallos ni errores, con 92,43 % de cobertura (1703 sentencias, 1574 cubiertas y 129 sin cubrir). Se verificaron 23 operaciones (15 de negocio, 7 de autenticación y health), esquemas comunes de error, seguridad Bearer, respuestas 204 sin cuerpo, modelos de sesión y Retry-After. Ruff confirmó 101 archivos formateados. La medición anterior de 279 pruebas y 92,39 % se conserva como referencia histórica del sexto commit. Estos resultados son locales; no acreditan CI remoto ni despliegue.

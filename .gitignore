@@ -1,18 +1,53 @@
+
+# Entornos virtuales de Python
 .venv/
+.venv-*/
+venv/
+
+# Archivos generados por Python
 __pycache__/
 *.py[cod]
+
+# Testing, cobertura y analisis estatico
 .pytest_cache/
 .coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.ruff_cache/
+
+# Bases de datos locales
 *.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Variables de entorno y credenciales locales
 .env
 .env.*
 !.env.example
+
+# Claves privadas y certificados locales
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Herramientas JavaScript locales
+node_modules/
+
+# Archivos generados por macOS
+.DS_Store
 
 # Referencias locales: no deben publicarse
 [Pp]rompt*.md
 [Pp]romt*.md
 [Rr]ubrica*.md
-
-.coverage.*
-coverage.xml
-.ruff_cache/
+[Rr]úbrica*.md
+[Rr]ubrica*.pdf
+[Rr]úbrica*.pdf
+[Rr]ubrica*.docx
+[Rr]úbrica*.docx
+Proyecto_Backend_Entrega_Final.docx

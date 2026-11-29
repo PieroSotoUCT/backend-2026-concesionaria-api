@@ -1,11 +1,68 @@
-@baseUrl = http://127.0.0.1:8000
+# Pruebas manuales de clientes y sucursales
+# Proyecto backend-2026-concesionaria-api
+# Entrega III
+#
+# Ejecutar exclusivamente contra una base de datos de pruebas.
+# Utilizar cuentas y datos ficticios.
+#
+# Configurar los tokens mediante variables locales de REST Client.
+# No guardar tokens reales en este archivo ni incorporarlos a Git.
+#
+# Los identificadores deben ajustarse a los registros existentes.
+# Ejecutar cada solicitud individualmente.
 
-### Listar clientes
+@baseUrl = http://127.0.0.1:8000
+@clienteToken = {{$processEnv CONCESIONARIA_TEST_CLIENT_TOKEN}}
+@personalToken = {{$processEnv CONCESIONARIA_TEST_STAFF_TOKEN}}
+@personalLimitadoToken = {{$processEnv CONCESIONARIA_TEST_STAFF_LIMITED_TOKEN}}
+
+@clientePropioId = 1
+@otroClienteId = 2
+@clienteAdministrativoId = 3
+@sucursalId = 1
+@idInexistente = 999999
+
+# ============================================================
+# 1. DISPONIBILIDAD
+# ============================================================
+
+### 01 - Verificar disponibilidad de la API
+# Esperado: HTTP 200.
+
+GET {{baseUrl}}/health
+Accept: application/json
+
+
+# ============================================================
+# 2. CLIENTES - AUTENTICACION
+# ============================================================
+
+### 02 - Listar clientes sin autenticacion
+# Esperado: HTTP 401.
+
 GET {{baseUrl}}/clientes
 Accept: application/json
 
-### Crear cliente
-# Ejecutar primero para registrar un cliente de prueba.
+
+### 03 - Listar clientes con token invalido
+# Esperado: HTTP 401.
+
+GET {{baseUrl}}/clientes
+Accept: application/json
+Authorization: Bearer token-invalido
+
+
+### 04 - Consultar cliente sin autenticacion
+# Esperado: HTTP 401.
+
+GET {{baseUrl}}/clientes/{{clientePropioId}}
+Accept: application/json
+
+
+### 05 - Crear cliente sin autenticacion
+# Esperado: HTTP 401.
+# No debe persistirse ningun registro.
+
 POST {{baseUrl}}/clientes
 Content-Type: application/json
 
@@ -17,18 +74,122 @@ Content-Type: application/json
   "direccion": "Calle de Prueba 123"
 }
 
-### Obtener cliente por ID
-# Sustituir el ID por uno existente de la respuesta anterior.
-GET {{baseUrl}}/clientes/1
-Accept: application/json
 
-### Obtener cliente inexistente
-GET {{baseUrl}}/clientes/999999
-Accept: application/json
+# ============================================================
+# 3. CLIENTES - AUTORIZACION
+# ============================================================
 
-### Crear cliente con RUT duplicado
+### 06 - Listar clientes con rol cliente
+# Esperado: HTTP 403.
+
+GET {{baseUrl}}/clientes
+Accept: application/json
+Authorization: Bearer {{clienteToken}}
+
+
+### 07 - Consultar informacion propia
+# Esperado: HTTP 200.
+# El ID debe corresponder al Cliente asociado al token.
+
+GET {{baseUrl}}/clientes/{{clientePropioId}}
+Accept: application/json
+Authorization: Bearer {{clienteToken}}
+
+
+### 08 - Consultar informacion de otro cliente
+# Esperado: HTTP 403.
+
+GET {{baseUrl}}/clientes/{{otroClienteId}}
+Accept: application/json
+Authorization: Bearer {{clienteToken}}
+
+
+### 09 - Crear cliente con rol cliente
+# Esperado: HTTP 403.
+
 POST {{baseUrl}}/clientes
 Content-Type: application/json
+Authorization: Bearer {{clienteToken}}
+
+{
+  "rut": "12345678-5",
+  "nombre": "Cliente de Prueba",
+  "correo": "prueba@example.com",
+  "telefono": "56912345678",
+  "direccion": "Calle de Prueba 123"
+}
+
+
+### 10 - Listar clientes con personal sin permiso
+# Esperado: HTTP 403.
+# El token no debe contener clientes:leer.
+
+GET {{baseUrl}}/clientes
+Accept: application/json
+Authorization: Bearer {{personalLimitadoToken}}
+
+
+# ============================================================
+# 4. CLIENTES - OPERACIONES ADMINISTRATIVAS
+# ============================================================
+
+### 11 - Listar clientes como personal autorizado
+# Esperado: HTTP 200.
+# Permiso requerido: clientes:leer.
+
+GET {{baseUrl}}/clientes
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 12 - Crear cliente como personal autorizado
+# Esperado: HTTP 201.
+# Permiso requerido: clientes:escribir.
+# Utilizar un RUT que no exista previamente.
+# Guardar el ID devuelto para las siguientes solicitudes.
+# Esta operacion crea un Cliente comercial, no una cuenta Usuario.
+
+POST {{baseUrl}}/clientes
+Content-Type: application/json
+Authorization: Bearer {{personalToken}}
+
+{
+  "rut": "12345678-5",
+  "nombre": "Cliente de Prueba",
+  "correo": "prueba@example.com",
+  "telefono": "56912345678",
+  "direccion": "Calle de Prueba 123"
+}
+
+
+### 13 - Consultar cliente creado
+# Esperado: HTTP 200.
+# Ajustar clienteAdministrativoId con el ID de la respuesta anterior.
+
+GET {{baseUrl}}/clientes/{{clienteAdministrativoId}}
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 14 - Consultar cliente inexistente
+# Esperado: HTTP 404.
+
+GET {{baseUrl}}/clientes/{{idInexistente}}
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+# ============================================================
+# 5. CLIENTES - VALIDACIONES
+# ============================================================
+
+### 15 - Crear cliente con RUT duplicado
+# Esperado: HTTP 409.
+# Ejecutar despues de crear el cliente de prueba.
+
+POST {{baseUrl}}/clientes
+Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
 {
   "rut": "12345678-5",
@@ -38,21 +199,29 @@ Content-Type: application/json
   "direccion": "Otra Calle 456"
 }
 
-### Crear cliente con correo inválido
+
+### 16 - Crear cliente con correo invalido
+# Esperado: HTTP 422.
+
 POST {{baseUrl}}/clientes
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
 {
   "rut": "22222222-2",
-  "nombre": "Cliente Inválido",
+  "nombre": "Cliente Invalido",
   "correo": "correo-invalido",
   "telefono": "56912345670",
   "direccion": "Temuco"
 }
 
-### Crear cliente con campo adicional
+
+### 17 - Crear cliente con campo adicional
+# Esperado: HTTP 422.
+
 POST {{baseUrl}}/clientes
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
 {
   "rut": "33333333-3",
@@ -63,9 +232,13 @@ Content-Type: application/json
   "edad": 25
 }
 
-### Crear cliente con nombre compuesto por espacios
+
+### 18 - Crear cliente con nombre compuesto por espacios
+# Esperado: HTTP 422.
+
 POST {{baseUrl}}/clientes
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
 {
   "rut": "44444444-4",
@@ -75,11 +248,40 @@ Content-Type: application/json
   "direccion": "Temuco"
 }
 
-### Listar sucursales
+
+# ============================================================
+# 6. SUCURSALES - CONSULTAS PUBLICAS
+# ============================================================
+
+### 19 - Listar sucursales sin autenticacion
+# Esperado: HTTP 200.
+
 GET {{baseUrl}}/sucursales
 Accept: application/json
 
-### Crear sucursal
+
+### 20 - Consultar sucursal existente
+# Esperado: HTTP 200.
+# Ajustar sucursalId segun los registros existentes.
+
+GET {{baseUrl}}/sucursales/{{sucursalId}}
+Accept: application/json
+
+
+### 21 - Consultar sucursal inexistente
+# Esperado: HTTP 404.
+
+GET {{baseUrl}}/sucursales/{{idInexistente}}
+Accept: application/json
+
+
+# ============================================================
+# 7. SUCURSALES - AUTENTICACION Y AUTORIZACION
+# ============================================================
+
+### 22 - Crear sucursal sin autenticacion
+# Esperado: HTTP 401.
+
 POST {{baseUrl}}/sucursales
 Content-Type: application/json
 
@@ -91,36 +293,119 @@ Content-Type: application/json
   "horario_atencion": "Lunes a viernes 09:00-18:00"
 }
 
-### Obtener sucursal por ID
-# Sustituir el ID por uno existente de la respuesta anterior.
-GET {{baseUrl}}/sucursales/1
-Accept: application/json
 
-### Obtener sucursal inexistente
-GET {{baseUrl}}/sucursales/999999
-Accept: application/json
+### 23 - Crear sucursal con rol cliente
+# Esperado: HTTP 403.
 
-### Crear sucursal con ciudad inválida
 POST {{baseUrl}}/sucursales
 Content-Type: application/json
+Authorization: Bearer {{clienteToken}}
 
 {
-  "nombre": "Sucursal Inválida",
+  "nombre": "Sucursal de Prueba",
+  "direccion": "Avenida de Prueba 123",
+  "ciudad": "Temuco",
+  "telefono": "56912345680",
+  "horario_atencion": "Lunes a viernes 09:00-18:00"
+}
+
+
+### 24 - Crear sucursal con personal sin permiso
+# Esperado: HTTP 403.
+# El token no debe contener sucursales:escribir.
+
+POST {{baseUrl}}/sucursales
+Content-Type: application/json
+Authorization: Bearer {{personalLimitadoToken}}
+
+{
+  "nombre": "Sucursal de Prueba",
+  "direccion": "Avenida de Prueba 123",
+  "ciudad": "Temuco",
+  "telefono": "56912345680",
+  "horario_atencion": "Lunes a viernes 09:00-18:00"
+}
+
+
+### 25 - Crear sucursal con personal autorizado
+# Esperado: HTTP 201.
+# Permiso requerido: sucursales:escribir.
+# Guardar el ID devuelto.
+
+POST {{baseUrl}}/sucursales
+Content-Type: application/json
+Authorization: Bearer {{personalToken}}
+
+{
+  "nombre": "Sucursal de Prueba",
+  "direccion": "Avenida de Prueba 123",
+  "ciudad": "Temuco",
+  "telefono": "56912345680",
+  "horario_atencion": "Lunes a viernes 09:00-18:00"
+}
+
+
+### 26 - Consultar publicamente la sucursal creada
+# Esperado: HTTP 200.
+# Actualizar sucursalId con el ID devuelto anteriormente.
+
+GET {{baseUrl}}/sucursales/{{sucursalId}}
+Accept: application/json
+
+
+# ============================================================
+# 8. SUCURSALES - VALIDACIONES
+# ============================================================
+
+### 27 - Crear sucursal con ciudad invalida
+# Esperado: HTTP 422.
+
+POST {{baseUrl}}/sucursales
+Content-Type: application/json
+Authorization: Bearer {{personalToken}}
+
+{
+  "nombre": "Sucursal Invalida",
   "direccion": "Avenida de Prueba 123",
   "ciudad": "   ",
   "telefono": "56912345681",
   "horario_atencion": "Lunes a viernes 09:00-18:00"
 }
 
-### Crear sucursal con campo adicional
+
+### 28 - Crear sucursal con campo adicional
+# Esperado: HTTP 422.
+
 POST {{baseUrl}}/sucursales
 Content-Type: application/json
+Authorization: Bearer {{personalToken}}
 
 {
   "nombre": "Sucursal Adicional",
-  "direccion": "Avenida de Prueba 123",
+  "direccion": "Avenida de Prueba 456",
   "ciudad": "Temuco",
   "telefono": "56912345682",
   "horario_atencion": "Lunes a viernes 09:00-18:00",
-  "codigo_extra": "ABC"
+  "capacidad": 100
 }
+
+
+# ============================================================
+# 9. COMPROBACION FINAL
+# ============================================================
+
+### 29 - Verificar clientes persistidos
+# Esperado: HTTP 200.
+# Comprobar que las solicitudes rechazadas no crearon clientes.
+
+GET {{baseUrl}}/clientes
+Accept: application/json
+Authorization: Bearer {{personalToken}}
+
+
+### 30 - Verificar sucursales persistidas
+# Esperado: HTTP 200.
+# Comprobar que las solicitudes rechazadas no crearon sucursales.
+
+GET {{baseUrl}}/sucursales
+Accept: application/json
