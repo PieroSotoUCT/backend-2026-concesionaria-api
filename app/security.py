@@ -8,6 +8,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+from argon2.low_level import Type
 from jwt.exceptions import InvalidTokenError
 
 from app.errores import ErrorAplicacion
@@ -15,7 +18,20 @@ from app.errores import ErrorAplicacion
 ALGORITMO_JWT = "HS256"
 DURACION_ACCESS = timedelta(minutes=5)
 ITERACIONES_PASSWORD = 600_000
+
+LONGITUD_MINIMA_PASSWORD = 12
+LONGITUD_MAXIMA_PASSWORD = 128
+
 PERMISOS_INVENTARIO = {"inventario:leer", "inventario:escribir"}
+
+PASSWORD_HASHER = PasswordHasher(
+    time_cost=3,
+    memory_cost=65_536,
+    parallelism=4,
+    hash_len=32,
+    salt_len=16,
+    type=Type.ID,
+)
 
 
 @dataclass(frozen=True)
@@ -26,30 +42,77 @@ class Principal:
 
 
 def hash_password(password: str) -> str:
-    if not 12 <= len(password) <= 128:
+    """Genera un hash Argon2id para una contrasena valida."""
+    if not LONGITUD_MINIMA_PASSWORD <= len(password) <= LONGITUD_MAXIMA_PASSWORD:
         raise ValueError("La contrasena debe tener entre 12 y 128 caracteres")
-    salt = secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, ITERACIONES_PASSWORD)
-    return f"pbkdf2_sha256${ITERACIONES_PASSWORD}${salt.hex()}${digest.hex()}"
+
+    return PASSWORD_HASHER.hash(password)
+
+
+def _verify_pbkdf2(password: str, stored_hash: str) -> bool:
+    """Verifica contrasenas almacenadas con el algoritmo anterior."""
+    try:
+        algorithm, iterations, salt_hex, digest_hex = stored_hash.split("$")
+
+        if algorithm != "pbkdf2_sha256":
+            return False
+
+        iteraciones = int(iterations)
+
+        if iteraciones != ITERACIONES_PASSWORD:
+            return False
+
+        salt = bytes.fromhex(salt_hex)
+        expected = bytes.fromhex(digest_hex)
+
+        if len(salt) != 16 or len(expected) != 32:
+            return False
+
+        actual = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            salt,
+            iteraciones,
+        )
+
+    except (ValueError, TypeError):
+        return False
+
+    return hmac.compare_digest(actual, expected)
 
 
 def verify_password(password: str, stored_hash: str | None) -> bool:
-    if stored_hash is None:
+    """Verifica hashes Argon2id y mantiene compatibilidad con PBKDF2."""
+    if not isinstance(stored_hash, str):
         return False
-    try:
-        algorithm, iterations, salt_hex, digest_hex = stored_hash.split("$")
-        if algorithm != "pbkdf2_sha256":
-            return False
-        iteraciones = int(iterations)
-        if iteraciones != ITERACIONES_PASSWORD:
-            return False
-        expected = bytes.fromhex(digest_hex)
-        actual = hashlib.pbkdf2_hmac(
-            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), iteraciones
-        )
-    except (ValueError, TypeError):
+
+    if not LONGITUD_MINIMA_PASSWORD <= len(password) <= LONGITUD_MAXIMA_PASSWORD:
         return False
-    return hmac.compare_digest(actual, expected)
+
+    if stored_hash.startswith("$argon2id$"):
+        try:
+            return PASSWORD_HASHER.verify(stored_hash, password)
+        except (VerificationError, InvalidHashError, ValueError):
+            return False
+
+    if stored_hash.startswith("pbkdf2_sha256$"):
+        return _verify_pbkdf2(password, stored_hash)
+
+    return False
+
+
+def password_needs_rehash(stored_hash: str) -> bool:
+    """Determina si un hash debe actualizarse a la politica vigente."""
+    if stored_hash.startswith("pbkdf2_sha256$"):
+        return True
+
+    if stored_hash.startswith("$argon2id$"):
+        try:
+            return PASSWORD_HASHER.check_needs_rehash(stored_hash)
+        except (InvalidHashError, ValueError):
+            return True
+
+    return True
 
 
 def _jwt_secret() -> str:
