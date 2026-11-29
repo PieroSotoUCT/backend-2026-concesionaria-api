@@ -175,7 +175,7 @@ class PruebasUsuariosAutenticacion(unittest.TestCase):
             registro = session.get(Cliente, cliente["id"])
 
             self.assertIsNotNone(registro)
-            self.assertIsNone(registro.contrasena_hash)
+            self.assertFalse(hasattr(registro, "contrasena_hash"))
             self.assertIsNotNone(registro.usuario)
 
             hashed = registro.usuario.contrasena_hash

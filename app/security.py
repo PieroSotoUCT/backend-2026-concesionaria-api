@@ -1,4 +1,4 @@
-"""Hashing de contrasenas, emision y validacion de access JWT."""
+"""Hashing de contrasenas, emision y validacion de JWT."""
 
 import hashlib
 import hmac
@@ -17,6 +17,8 @@ from app.errores import ErrorAplicacion
 
 ALGORITMO_JWT = "HS256"
 DURACION_ACCESS = timedelta(minutes=5)
+DURACION_PASSWORD_RESET = timedelta(minutes=15)
+AUDIENCIA_PASSWORD_RESET = "concesionaria-password-reset"
 ITERACIONES_PASSWORD = 600_000
 
 LONGITUD_MINIMA_PASSWORD = 12
@@ -229,3 +231,79 @@ def exigir_autenticacion() -> ErrorAplicacion:
 
 def csrf_no_valido() -> ErrorAplicacion:
     return ErrorAplicacion(403, "CSRF_VALIDATION_FAILED", "La validacion CSRF fallo")
+
+
+def crear_password_reset_token(
+    usuario_id: int,
+) -> tuple[str, datetime]:
+    """Emite un JWT exclusivo para recuperar una contrasena."""
+    if type(usuario_id) is not int or usuario_id <= 0:
+        raise ValueError("Identificador de usuario invalido")
+
+    ahora = datetime.now(timezone.utc).replace(microsecond=0)
+    expira = ahora + DURACION_PASSWORD_RESET
+
+    claims = {
+        "iss": "concesionaria-api",
+        "aud": AUDIENCIA_PASSWORD_RESET,
+        "sub": str(usuario_id),
+        "purpose": "password_reset",
+        "iat": ahora,
+        "exp": expira,
+        "jti": secrets.token_urlsafe(32),
+    }
+
+    return jwt.encode(
+        claims,
+        _jwt_secret(),
+        algorithm=ALGORITMO_JWT,
+    ), expira
+
+
+def validar_password_reset_token(token: str) -> int:
+    """Valida firma, vigencia y proposito; devuelve el ID de Usuario."""
+    try:
+        claims = jwt.decode(
+            token,
+            _jwt_secret(),
+            algorithms=[ALGORITMO_JWT],
+            audience=AUDIENCIA_PASSWORD_RESET,
+            issuer="concesionaria-api",
+            options={
+                "require": [
+                    "iss",
+                    "aud",
+                    "sub",
+                    "purpose",
+                    "iat",
+                    "exp",
+                    "jti",
+                ],
+                "strict_aud": True,
+            },
+        )
+
+        sujeto = claims["sub"]
+
+        if (
+            claims["purpose"] != "password_reset"
+            or not isinstance(sujeto, str)
+            or not sujeto.isascii()
+            or not sujeto.isdecimal()
+            or int(sujeto) <= 0
+            or not isinstance(claims["jti"], str)
+            or not claims["jti"]
+            or type(claims["iat"]) is not int
+            or type(claims["exp"]) is not int
+            or not 0 < claims["exp"] - claims["iat"] <= int(DURACION_PASSWORD_RESET.total_seconds())
+        ):
+            raise InvalidTokenError("Claims de recuperacion invalidos")
+
+        return int(sujeto)
+
+    except (InvalidTokenError, TypeError, ValueError) as error:
+        raise ErrorAplicacion(
+            400,
+            "INVALID_PASSWORD_RESET_TOKEN",
+            "El token de recuperacion no es valido o ha expirado",
+        ) from error

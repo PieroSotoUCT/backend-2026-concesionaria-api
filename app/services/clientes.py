@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, initialize_database
 from app.errores import ErrorAplicacion
-from app.models import AuthPrincipal, Cliente
+from app.models import Cliente
 from app.repositories import clientes as repositorio_clientes
 from app.schemas.clientes import ClienteCrear
 
@@ -61,8 +61,6 @@ def _error_rut_duplicado(rut: str) -> ErrorAplicacion:
 def crear_cliente_en_sesion(
     session: Session,
     entrada: ClienteCrear,
-    *,
-    contrasena_hash: str | None = None,
 ) -> Cliente:
     """Registra un cliente dentro de una transacción externa."""
     rut = _normalizar_rut(entrada.rut)
@@ -88,7 +86,6 @@ def crear_cliente_en_sesion(
         correo=str(entrada.correo),
         telefono=entrada.telefono,
         direccion=entrada.direccion,
-        contrasena_hash=contrasena_hash,
     )
 
     repositorio_clientes.guardar(session, cliente)
@@ -107,25 +104,10 @@ def crear_cliente_en_sesion(
 
 def crear_cliente(
     entrada: ClienteCrear,
-    *,
-    contrasena_hash: str | None = None,
 ) -> dict[str, object]:
     """Valida las reglas de negocio y registra un cliente."""
     with SessionLocal.begin() as session:
-        cliente = crear_cliente_en_sesion(
-            session,
-            entrada,
-            contrasena_hash=contrasena_hash,
-        )
-
-        if contrasena_hash is not None:
-            session.add(
-                AuthPrincipal(
-                    tipo="cliente",
-                    principal_id=cliente.id,
-                )
-            )
-
+        cliente = crear_cliente_en_sesion(session, entrada)
         return _registro(cliente)
 
 

@@ -16,6 +16,8 @@ def limpiar_base() -> None:
         AuthPrincipal,
         Cliente,
         FactorTotp,
+        LimiteRecuperacionIP,
+        PasswordResetToken,
         RefreshSession,
         Reserva,
         Sucursal,
@@ -25,6 +27,8 @@ def limpiar_base() -> None:
 
     with SessionLocal.begin() as session:
         for modelo in (
+            LimiteRecuperacionIP,
+            PasswordResetToken,
             RefreshSession,
             FactorTotp,
             AuthPrincipal,

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal
 from app.errores import ErrorAplicacion
 from app.models import AuthPrincipal, RefreshSession, Usuario
+from app.repositories import recuperacion as repositorio_recuperacion
 from app.repositories import usuarios as repositorio_usuarios
 from app.schemas.autenticacion import ClienteRegistrar
 from app.schemas.clientes import ClienteCrear
@@ -562,7 +563,7 @@ def restablecer_contrasena_cliente_en_sesion(
     cliente_id: int,
     nuevo_hash: str,
 ) -> None:
-    """Actualiza credenciales y revoca sesiones en una transaccion externa."""
+    """Actualiza credenciales y revoca sesiones y tokens de recuperacion."""
     usuario = repositorio_usuarios.buscar_por_cliente_id(
         session,
         cliente_id,
@@ -595,6 +596,7 @@ def restablecer_contrasena_cliente_en_sesion(
     usuario.contrasena_hash = nuevo_hash
 
     _reiniciar_intentos(usuario)
+    ahora = _ahora()
 
     session.execute(
         update(RefreshSession)
@@ -603,9 +605,11 @@ def restablecer_contrasena_cliente_en_sesion(
             RefreshSession.principal_id == cliente_id,
             RefreshSession.revoked_at.is_(None),
         )
-        .values(revoked_at=_ahora())
+        .values(revoked_at=ahora)
         .execution_options(synchronize_session=False)
     )
+
+    repositorio_recuperacion.revocar_pendientes(session, usuario.id, ahora)
 
 
 def restablecer_contrasena_cliente(

@@ -9,10 +9,10 @@ from contextlib import closing
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from soporte_bd import entorno_base_temporal
 
 from app.models import Cliente, Usuario
 from app.security import hash_password, verify_password
+from tests.soporte_bd import entorno_base_temporal
 
 REVISION_ANTERIOR = "20261128_reserva_activa_unica"
 REVISION_USUARIOS = "20261128_usuarios"
@@ -72,7 +72,7 @@ class PruebasMigracionUsuarios(unittest.TestCase):
 
     def test_migracion_desde_cero(self) -> None:
         with entorno_base_temporal() as (entorno, ruta):
-            _migrar(entorno)
+            _migrar(entorno, revision=REVISION_USUARIOS)
 
             with closing(sqlite3.connect(ruta)) as conexion:
                 columnas = {fila[1] for fila in conexion.execute("PRAGMA table_info(usuarios)")}
@@ -121,7 +121,7 @@ class PruebasMigracionUsuarios(unittest.TestCase):
                         ("cliente", cliente_id, 3),
                     )
 
-            _migrar(entorno)
+            _migrar(entorno, revision=REVISION_USUARIOS)
 
             with closing(sqlite3.connect(ruta)) as conexion:
                 usuario = conexion.execute(
@@ -186,7 +186,7 @@ class PruebasMigracionUsuarios(unittest.TestCase):
                         "cliente@example.com",
                     )
 
-            _migrar(entorno)
+            _migrar(entorno, revision=REVISION_USUARIOS)
 
             with closing(sqlite3.connect(ruta)) as conexion:
                 clientes = conexion.execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
@@ -218,6 +218,7 @@ class PruebasMigracionUsuarios(unittest.TestCase):
 
             resultado = _migrar(
                 entorno,
+                revision=REVISION_USUARIOS,
                 comprobar=False,
             )
 
@@ -259,7 +260,7 @@ class PruebasMigracionUsuarios(unittest.TestCase):
                         self.clave_hash,
                     )
 
-            _migrar(entorno)
+            _migrar(entorno, revision=REVISION_USUARIOS)
 
             _migrar(
                 entorno,

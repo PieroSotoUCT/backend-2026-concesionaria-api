@@ -1,22 +1,36 @@
-"""Rutas de registro, inicio, renovacion y cierre de sesion."""
+"""Rutas de autenticacion, sesiones y recuperacion de contrasenas."""
 
 import os
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, Header, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Depends,
+    Header,
+    Request,
+    Response,
+    status,
+)
+from fastapi.responses import JSONResponse
 
 from app.dependencies import get_current_principal, get_current_user
-from app.errores import ErrorAplicacion
+from app.errores import ErrorAplicacion, cuerpo_error
 from app.models import Usuario
 from app.schemas.autenticacion import (
     ClienteRegistrar,
     CredencialesCliente,
+    MensajeAutenticacionRespuesta,
+    RecuperacionSolicitud,
     RefreshSolicitud,
     RegistroClienteRespuesta,
+    RestablecimientoSolicitud,
     UsuarioActualRespuesta,
 )
 from app.security import Principal, exigir_autenticacion
 from app.services import autenticacion as servicio
+from app.services import rate_limit, recuperacion
 
 router = APIRouter(prefix="/auth", tags=["Autenticacion"])
 COOKIE_REFRESH = "refresh_token"
@@ -34,21 +48,32 @@ def _cors_origins() -> set[str]:
 def _validar_origen(request: Request) -> str | None:
     origen = request.headers.get("origin")
     if origen is not None and origen.rstrip("/") not in _cors_origins():
-        raise ErrorAplicacion(403, "ORIGIN_NOT_ALLOWED", "El origen no esta permitido")
+        raise ErrorAplicacion(
+            403,
+            "ORIGIN_NOT_ALLOWED",
+            "El origen no esta permitido",
+        )
     return origen
 
 
-def _entregar_sesion(request: Request, response: Response, tokens) -> dict[str, object]:
+def _entregar_sesion(
+    request: Request,
+    response: Response,
+    tokens,
+) -> dict[str, object]:
     origen = _validar_origen(request)
+
     cuerpo: dict[str, object] = {
         "access_token": tokens.access_token,
         "token_type": "bearer",
         "expires_in": 300,
     }
+
     if origen is None:
         cuerpo["refresh_token"] = tokens.refresh_token
     else:
         secure = request.url.scheme == "https"
+
         response.set_cookie(
             COOKIE_REFRESH,
             tokens.refresh_token,
@@ -58,6 +83,7 @@ def _entregar_sesion(request: Request, response: Response, tokens) -> dict[str, 
             httponly=True,
             samesite="lax",
         )
+
         response.set_cookie(
             COOKIE_CSRF,
             tokens.csrf_token,
@@ -67,6 +93,7 @@ def _entregar_sesion(request: Request, response: Response, tokens) -> dict[str, 
             httponly=False,
             samesite="lax",
         )
+
     return cuerpo
 
 
@@ -76,20 +103,28 @@ def _token_refresh(
     csrf_header: str | None,
 ) -> str:
     token_cookie = request.cookies.get(COOKIE_REFRESH)
+
     if token_cookie is not None:
         csrf_cookie = request.cookies.get(COOKIE_CSRF)
+
         if (
             not csrf_cookie
             or not csrf_header
             or csrf_cookie != csrf_header
-            or not servicio.validar_csrf(token_cookie, csrf_header)
+            or not servicio.validar_csrf(
+                token_cookie,
+                csrf_header,
+            )
         ):
             from app.security import csrf_no_valido
 
             raise csrf_no_valido()
+
         return token_cookie
+
     if entrada is None:
         raise exigir_autenticacion()
+
     return entrada.refresh_token
 
 
@@ -105,23 +140,39 @@ def registrar_cliente(
     response: Response,
 ) -> dict[str, object]:
     _validar_origen(request)
+
     cliente, tokens = servicio.registrar_cliente(entrada)
-    sesion = _entregar_sesion(request, response, tokens)
+
+    sesion = _entregar_sesion(
+        request,
+        response,
+        tokens,
+    )
+
     return {"cliente": cliente, **sesion}
 
 
-@router.post("/login", summary="Iniciar sesion de cliente mediante correo")
+@router.post(
+    "/login",
+    summary="Iniciar sesion de cliente mediante correo",
+)
 def iniciar_sesion(
     entrada: CredencialesCliente,
     request: Request,
     response: Response,
 ) -> dict[str, object]:
     _validar_origen(request)
+
     tokens = servicio.iniciar_sesion_cliente(
         str(entrada.correo),
         entrada.contrasena,
     )
-    return _entregar_sesion(request, response, tokens)
+
+    return _entregar_sesion(
+        request,
+        response,
+        tokens,
+    )
 
 
 @router.get(
@@ -129,7 +180,9 @@ def iniciar_sesion(
     response_model=UsuarioActualRespuesta,
     summary="Obtener el usuario autenticado",
     responses={
-        401: {"description": "Sesion invalida o cuenta inactiva"},
+        401: {
+            "description": "Sesion invalida o cuenta inactiva",
+        },
     },
 )
 def obtener_usuario_actual(
@@ -138,6 +191,7 @@ def obtener_usuario_actual(
     principal: Annotated[Principal, Depends(get_current_principal)],
 ) -> UsuarioActualRespuesta:
     """Devuelve la identidad y los permisos de la sesion actual."""
+
     response.headers["Cache-Control"] = "no-store"
 
     return UsuarioActualRespuesta(
@@ -150,7 +204,10 @@ def obtener_usuario_actual(
     )
 
 
-@router.post("/refresh", summary="Rotar el refresh token")
+@router.post(
+    "/refresh",
+    summary="Rotar el refresh token",
+)
 def renovar_sesion(
     request: Request,
     response: Response,
@@ -158,12 +215,27 @@ def renovar_sesion(
     x_csrf_token: str | None = Header(default=None),
 ) -> dict[str, object]:
     _validar_origen(request)
-    token = _token_refresh(request, entrada, x_csrf_token)
+
+    token = _token_refresh(
+        request,
+        entrada,
+        x_csrf_token,
+    )
+
     tokens = servicio.rotar_refresh(token)
-    return _entregar_sesion(request, response, tokens)
+
+    return _entregar_sesion(
+        request,
+        response,
+        tokens,
+    )
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
 def cerrar_sesion(
     request: Request,
     response: Response,
@@ -171,10 +243,104 @@ def cerrar_sesion(
     x_csrf_token: str | None = Header(default=None),
 ) -> Response:
     _validar_origen(request)
-    token = _token_refresh(request, entrada, x_csrf_token)
+
+    token = _token_refresh(
+        request,
+        entrada,
+        x_csrf_token,
+    )
+
     servicio.cerrar_sesion(token)
+
     secure = request.url.scheme == "https"
-    response.delete_cookie(COOKIE_REFRESH, path="/auth", secure=secure, samesite="lax")
-    response.delete_cookie(COOKIE_CSRF, path="/auth", secure=secure, samesite="lax")
+
+    response.delete_cookie(
+        COOKIE_REFRESH,
+        path="/auth",
+        secure=secure,
+        samesite="lax",
+    )
+
+    response.delete_cookie(
+        COOKIE_CSRF,
+        path="/auth",
+        secure=secure,
+        samesite="lax",
+    )
+
     response.status_code = status.HTTP_204_NO_CONTENT
+
     return response
+
+
+@router.post(
+    "/forgot-password",
+    status_code=status.HTTP_200_OK,
+    response_model=MensajeAutenticacionRespuesta,
+    summary="Solicitar recuperacion de contrasena",
+    responses={
+        403: {"description": "Origen no permitido"},
+        429: {"description": "Limite de solicitudes por IP"},
+    },
+)
+def solicitar_recuperacion(
+    entrada: RecuperacionSolicitud,
+    request: Request,
+    response: Response,
+    tareas: BackgroundTasks,
+) -> MensajeAutenticacionRespuesta | JSONResponse:
+    """Procesa una solicitud sin revelar la existencia de la cuenta."""
+
+    _validar_origen(request)
+
+    response.headers["Cache-Control"] = "no-store"
+
+    espera = rate_limit.verificar_limite(request.client.host if request.client else None)
+    if espera is not None:
+        return JSONResponse(
+            status_code=429,
+            content=cuerpo_error("RECOVERY_RATE_LIMIT", "Demasiadas solicitudes de recuperacion"),
+            headers={"Retry-After": str(espera), "Cache-Control": "no-store"},
+        )
+
+    tareas.add_task(
+        recuperacion.solicitar_recuperacion,
+        str(entrada.correo),
+    )
+
+    return MensajeAutenticacionRespuesta(
+        mensaje=recuperacion.MENSAJE_SOLICITUD,
+    )
+
+
+@router.post(
+    "/reset-password",
+    status_code=status.HTTP_200_OK,
+    response_model=MensajeAutenticacionRespuesta,
+    summary="Restablecer contrasena mediante token de uso unico",
+    responses={
+        400: {
+            "description": "Token invalido, expirado o utilizado",
+        },
+        403: {"description": "Origen no permitido"},
+    },
+)
+def restablecer_contrasena(
+    entrada: RestablecimientoSolicitud,
+    request: Request,
+    response: Response,
+) -> MensajeAutenticacionRespuesta:
+    """Actualiza las credenciales y revoca las sesiones anteriores."""
+
+    _validar_origen(request)
+
+    response.headers["Cache-Control"] = "no-store"
+
+    mensaje = recuperacion.restablecer_contrasena(
+        entrada.token,
+        entrada.nueva_contrasena,
+    )
+
+    return MensajeAutenticacionRespuesta(
+        mensaje=mensaje,
+    )
