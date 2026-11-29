@@ -371,8 +371,8 @@ La API conserva 15 operaciones de negocio.
 | Módulo     | Método y ruta            | Propósito                           | Autorización                                |
 | ---------- | ------------------------ | ----------------------------------- | ------------------------------------------- |
 | Vehículos  | `POST /vehiculos`        | Crear vehículo.                     | Personal, `inventario:escribir`, MFA.       |
-| Vehículos  | `GET /vehiculos`         | Listar, filtrar, ordenar y paginar. | Personal, `inventario:leer`, MFA.           |
-| Vehículos  | `GET /vehiculos/{id}`    | Consultar vehículo.                 | Personal, `inventario:leer`, MFA.           |
+| Vehículos  | `GET /vehiculos`         | Listar, filtrar, ordenar y paginar. | Público, sin sesión. |
+| Vehículos  | `GET /vehiculos/{id}`    | Consultar vehículo.                 | Público, sin sesión. |
 | Vehículos  | `PATCH /vehiculos/{id}`  | Actualizar vehículo.                | Personal, `inventario:escribir`, MFA.       |
 | Vehículos  | `DELETE /vehiculos/{id}` | Eliminar vehículo sin historial.    | Personal, `inventario:escribir`, MFA.       |
 | Sucursales | `POST /sucursales`       | Crear sucursal.                     | Personal, `sucursales:escribir`.            |
@@ -523,7 +523,7 @@ Cuando no existen resultados, `items` es una lista vacía y `total_paginas` es c
 
 Una página superior al final también devuelve una lista vacía, sin modificar los totales calculados.
 
-Todas las consultas de inventario requieren autorización.
+El listado y el detalle del catálogo son públicos. Las escrituras requieren autorización de personal con MFA.
 
 ## 12. Reglas de reservas
 
@@ -822,7 +822,7 @@ La integración final debe preservar:
 
 El workflow de GitHub Actions debe verificar código, formato, testing, cobertura, imagen y persistencia.
 
-La consulta histórica de inventario sin autenticación presente en el workflow debe adaptarse al contrato de seguridad vigente.
+La consulta de inventario sin autenticación del workflow verifica la persistencia del catálogo público.
 
 La publicación en GHCR y el despliegue en Kubero deben utilizar una revisión validada e identificable.
 

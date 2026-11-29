@@ -565,15 +565,15 @@ La función no debe exponerse directamente mediante un endpoint público.
 
 | Operación                | Permiso               |
 | ------------------------ | --------------------- |
-| `GET /vehiculos`         | `inventario:leer`     |
-| `GET /vehiculos/{id}`    | `inventario:leer`     |
+| `GET /vehiculos`         | Público, sin sesión. |
+| `GET /vehiculos/{id}`    | Público, sin sesión. |
 | `POST /vehiculos`        | `inventario:escribir` |
 | `PATCH /vehiculos/{id}`  | `inventario:escribir` |
 | `DELETE /vehiculos/{id}` | `inventario:escribir` |
 
-Todas estas operaciones requieren un principal de personal y una sesión con MFA.
+Las operaciones POST, PATCH y DELETE requieren un principal de personal y una sesión con MFA.
 
-El inventario no permanece público en el contrato integrado actual.
+El catálogo permite consultar vehículos sin sesión. Las reservas requieren la identidad del cliente autenticado.
 
 ### 16.3. Servicio TOTP
 

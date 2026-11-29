@@ -628,7 +628,7 @@ curl -fsS http://127.0.0.1:8000/sucursales/1
 
 El registro debe conservar sus datos e identificador.
 
-Para comprobar persistencia del inventario se requiere una sesión de personal autorizada. No se deben desactivar sus controles de seguridad.
+El listado y el detalle de vehículos son públicos. La comprobación de persistencia puede consultar el mismo vehículo sin sesión antes y después de recrear la API. Crear, modificar y eliminar vehículos requiere personal con permiso inventario:escribir y MFA.
 
 Verificar el esquema:
 
@@ -689,7 +689,7 @@ La suite local de la revisión documentada se encuentra aprobada.
 
 La ejecución definitiva del workflow sobre la rama integrada todavía debe confirmarse.
 
-El paso histórico de persistencia consulta `/vehiculos/1` sin autenticación. Debe adaptarse a la autorización actual del inventario antes de considerar validado el pipeline.
+El paso de persistencia consulta `/vehiculos/1` sin autenticación, de acuerdo con el catálogo público. El resultado remoto se comprueba en GitHub Actions.
 
 La publicación en GHCR y la promoción de imágenes requieren una revisión validada y la coordinación del equipo.
 

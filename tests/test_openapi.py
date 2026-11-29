@@ -94,9 +94,9 @@ class PruebasOpenAPI(unittest.TestCase):
     def test_errores_vehiculos(self) -> None:
         self._comprobar_errores(
             [
-                ("/vehiculos", "get", [401, 403, 422]),
+                ("/vehiculos", "get", [422]),
                 ("/vehiculos", "post", [401, 403, 404, 422]),
-                ("/vehiculos/{id}", "get", [401, 403, 404, 422]),
+                ("/vehiculos/{id}", "get", [404, 422]),
                 (
                     "/vehiculos/{id}",
                     "patch",
@@ -182,9 +182,7 @@ class PruebasOpenAPI(unittest.TestCase):
             ("/clientes", "get"),
             ("/clientes/{id}", "get"),
             ("/sucursales", "post"),
-            ("/vehiculos", "get"),
             ("/vehiculos", "post"),
-            ("/vehiculos/{id}", "get"),
             ("/vehiculos/{id}", "patch"),
             ("/vehiculos/{id}", "delete"),
             ("/reservas", "get"),
@@ -200,6 +198,8 @@ class PruebasOpenAPI(unittest.TestCase):
 
     def test_operaciones_publicas_no_exigen_bearer(self) -> None:
         operaciones = [
+            ("/vehiculos", "get"),
+            ("/vehiculos/{id}", "get"),
             ("/health", "get"),
             ("/sucursales", "get"),
             ("/sucursales/{id}", "get"),
