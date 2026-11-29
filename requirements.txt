@@ -9,3 +9,5 @@ cryptography>=49,<51
 pyotp>=2.10,<3
 qrcode[png]>=8.2,<9
 psycopg[binary]>=3.2,<4
+PyJWT>=2.10,<3
+argon2-cffi>=25.1,<26

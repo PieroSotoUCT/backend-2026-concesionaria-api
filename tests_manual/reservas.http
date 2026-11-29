@@ -1,11 +1,37 @@
 # Usar una base desechable vacia con CONCESIONARIA_DATOS_DEMO=1.
-# El ejemplo demo actual contiene cliente 1, vehiculo disponible 1 y dos reservas.
-# La fecha local de hoy es valida. Copiar el ID devuelto por POST a @reservaId.
+# La base demo contiene el vehiculo 1 disponible. Reiniciarla para repetir el registro.
 @baseUrl = http://127.0.0.1:8000
-@clienteId = 1
 @vehiculoId = 1
 @reservaId = 3
 @fechaVencimiento = {{$localDatetime "YYYY-MM-DD"}}
+@accessToken = {{login.response.body.access_token}}
+@refreshToken = {{login.response.body.refresh_token}}
+
+### Registrar cliente con credenciales
+# Esperado: 201
+# @name registro
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
+
+{
+  "rut": "90000001-9",
+  "nombre": "Cliente de prueba",
+  "correo": "cliente.prueba@example.com",
+  "telefono": "56900000000",
+  "direccion": "Direccion de prueba",
+  "contrasena": "contrasena-segura-123"
+}
+
+### Iniciar sesión para usar reservas
+# Esperado: 200
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "rut": "90000001-9",
+  "contrasena": "contrasena-segura-123"
+}
 
 ### Estado del servidor
 # Esperado: 200
@@ -14,14 +40,15 @@ GET {{baseUrl}}/health
 ### Listar reservas existentes
 # Esperado: 200
 GET {{baseUrl}}/reservas
+Authorization: Bearer {{accessToken}}
 
 ### Crear reserva con fecha de hoy
 # Esperado: 201; el servidor asigna id, fecha_reserva y estado activa
 POST {{baseUrl}}/reservas
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
-  "cliente_id": {{clienteId}},
   "vehiculo_id": {{vehiculoId}},
   "fecha_vencimiento": "{{fechaVencimiento}}",
   "monto_reserva": 500000
@@ -30,14 +57,15 @@ Content-Type: application/json
 ### Consultar la reserva creada; actualiza @reservaId si el ID devuelto cambia
 # Esperado: 200 y estado activa
 GET {{baseUrl}}/reservas/{{reservaId}}
+Authorization: Bearer {{accessToken}}
 
 ### Doble reserva del mismo vehiculo
 # Esperado: 409 VEHICLE_NOT_AVAILABLE
 POST {{baseUrl}}/reservas
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
-  "cliente_id": {{clienteId}},
   "vehiculo_id": {{vehiculoId}},
   "fecha_vencimiento": "{{fechaVencimiento}}",
   "monto_reserva": 500000
@@ -47,9 +75,9 @@ Content-Type: application/json
 # Esperado: 400 INVALID_EXPIRATION_DATE
 POST {{baseUrl}}/reservas
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
-  "cliente_id": {{clienteId}},
   "vehiculo_id": 2,
   "fecha_vencimiento": "2000-01-01",
   "monto_reserva": 500000
@@ -59,9 +87,9 @@ Content-Type: application/json
 # Esperado: 404 RESOURCE_NOT_FOUND
 POST {{baseUrl}}/reservas
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
-  "cliente_id": 999999,
   "vehiculo_id": 2,
   "fecha_vencimiento": "{{fechaVencimiento}}",
   "monto_reserva": 500000
@@ -71,9 +99,9 @@ Content-Type: application/json
 # Esperado: 404 RESOURCE_NOT_FOUND
 POST {{baseUrl}}/reservas
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
-  "cliente_id": {{clienteId}},
   "vehiculo_id": 999999,
   "fecha_vencimiento": "{{fechaVencimiento}}",
   "monto_reserva": 500000
@@ -83,9 +111,9 @@ Content-Type: application/json
 # Esperado: 422 VALIDATION_ERROR
 POST {{baseUrl}}/reservas
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
-  "cliente_id": {{clienteId}},
   "vehiculo_id": 2,
   "fecha_vencimiento": "{{fechaVencimiento}}",
   "monto_reserva": 0,
@@ -96,6 +124,7 @@ Content-Type: application/json
 # Esperado: 200 y estado cancelada
 PATCH {{baseUrl}}/reservas/{{reservaId}}
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {"estado":"cancelada"}
 
@@ -103,6 +132,7 @@ Content-Type: application/json
 # Esperado: 409 STATE_CONFLICT
 PATCH {{baseUrl}}/reservas/{{reservaId}}
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {"estado":"cancelada"}
 
@@ -110,9 +140,9 @@ Content-Type: application/json
 # Esperado: 201
 POST {{baseUrl}}/reservas
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
-  "cliente_id": {{clienteId}},
   "vehiculo_id": {{vehiculoId}},
   "fecha_vencimiento": "{{fechaVencimiento}}",
   "monto_reserva": 500000
@@ -121,10 +151,26 @@ Content-Type: application/json
 ### Reserva inexistente
 # Esperado: 404 RESOURCE_NOT_FOUND
 GET {{baseUrl}}/reservas/999999
+Authorization: Bearer {{accessToken}}
 
 ### PATCH con estado o campos no permitidos
 # Esperado: 422 VALIDATION_ERROR
 PATCH {{baseUrl}}/reservas/{{reservaId}}
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {"estado":null}
+
+### Cerrar sesión
+# Esperado: 204
+POST {{baseUrl}}/auth/logout
+Content-Type: application/json
+
+{"refresh_token":"{{refreshToken}}"}
+
+### El refresh revocado ya no renueva
+# Esperado: 401
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{"refresh_token":"{{refreshToken}}"}

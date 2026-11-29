@@ -12,7 +12,6 @@ from urllib.request import urlopen
 
 from tests.soporte_bd import entorno_base_temporal
 
-
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -28,21 +27,21 @@ class PruebasBasePiero(unittest.TestCase):
                 text=True,
             )
             sembrar = """
-from datetime import date, timedelta
-from app.db import SessionLocal
-from app.models import Cliente, Reserva, Sucursal, Vehiculo
-with SessionLocal.begin() as session:
-    sucursal = Sucursal(nombre='Centro', direccion='A', ciudad='Temuco',
-        telefono='1', horario_atencion='9-18')
-    cliente = Cliente(rut='1-9', nombre='Ana', correo='ana@example.com',
-        telefono='1', direccion='A')
-    vehiculo = Vehiculo(marca='Toyota', modelo='Yaris', anio=2022,
-        precio=100, kilometraje=0, transmision='manual', condicion='usado',
-        estado='disponible', sucursal=sucursal)
-    reserva = Reserva(cliente=cliente, vehiculo=vehiculo,
-        fecha_reserva=date.today(), fecha_vencimiento=date.today() + timedelta(days=1),
-        monto_reserva=10, estado='cancelada')
-    session.add(reserva)
+from sqlalchemy import text
+from app.db import engine
+with engine.begin() as connection:
+    connection.execute(text(\"\"\"INSERT INTO sucursales
+        (id, nombre, direccion, ciudad, telefono, horario_atencion)
+        VALUES (1, 'Centro', 'A', 'Temuco', '1', '9-18')\"\"\"))
+    connection.execute(text(\"\"\"INSERT INTO clientes
+        (id, rut, nombre, correo, telefono, direccion)
+        VALUES (1, '1-9', 'Ana', 'ana@example.com', '1', 'A')\"\"\"))
+    connection.execute(text(\"\"\"INSERT INTO vehiculos
+        (id, marca, modelo, anio, precio, kilometraje, transmision, condicion, estado, sucursal_id)
+        VALUES (1, 'Toyota', 'Yaris', 2022, 100, 0, 'manual', 'usado', 'disponible', 1)\"\"\"))
+    connection.execute(text(\"\"\"INSERT INTO reservas
+        (id, cliente_id, vehiculo_id, fecha_reserva, fecha_vencimiento, monto_reserva, estado)
+        VALUES (1, 1, 1, '2026-11-27', '2026-11-28', 10, 'cancelada')\"\"\"))
 """
             subprocess.run(
                 [sys.executable, "-c", sembrar],
@@ -90,10 +89,12 @@ with SessionLocal.begin() as session:
         monto_reserva=20, estado='cancelada')
     session.add(nueva_reserva)
     session.flush()
-    assert all(nuevo > anterior for nuevo, anterior in zip(
-        [nueva_sucursal.id, nuevo_cliente.id, nuevo_vehiculo.id, nueva_reserva.id],
-        ids,
-    ))
+    siguientes = [
+        nueva_sucursal.id, nuevo_cliente.id, nuevo_vehiculo.id, nueva_reserva.id,
+    ]
+    assert all(nuevo > anterior for nuevo, anterior in zip(siguientes, ids)), (
+        ids, siguientes,
+    )
 with engine.connect() as conexion:
     assert conexion.scalar(text('PRAGMA foreign_keys')) == 1
     assert conexion.exec_driver_sql('PRAGMA foreign_key_check').fetchall() == []

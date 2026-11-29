@@ -1,12 +1,10 @@
 """Pruebas ORM, rollback y persistencia entre procesos de la API."""
 
-import atexit
 import json
 import os
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from datetime import date, timedelta
@@ -14,40 +12,22 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-TEST_DATABASE_PATH = Path(tempfile.gettempdir()) / f"concesionaria-tests-{os.getpid()}.db"
-os.environ["CONCESIONARIA_DATABASE_URL"] = f"sqlite:///{TEST_DATABASE_PATH.as_posix()}"
-os.environ.pop("CONCESIONARIA_DATOS_DEMO", None)
-os.environ["PYTHONPATH"] = os.pathsep.join(
-    filter(None, (str(PROJECT_ROOT), os.environ.get("PYTHONPATH", "")))
-)
-
-subprocess.run(
-    [sys.executable, "-m", "alembic", "upgrade", "head"],
-    cwd=PROJECT_ROOT,
-    env=os.environ.copy(),
-    check=True,
-)
-
-from app.db import SessionLocal, engine
+from app.db import SessionLocal
 from app.errores import ErrorAplicacion
-from app.models import Cliente, Reserva, Sucursal, Vehiculo
+from app.models import AuthPrincipal, Cliente, Reserva, Sucursal, Usuario, Vehiculo
 from app.repositories.datos import limpiar_base
 from app.schemas.reserva import ReservaCrear
+from app.security import hash_password
+from app.services.autenticacion import iniciar_sesion_cliente
 from app.services.reservas import crear_reserva
+from tests.soporte_bd import base_orm_temporal
 
-
-def _limpiar_archivos_temporales() -> None:
-    engine.dispose()
-    for sufijo in ("", "-journal", "-wal", "-shm"):
-        Path(f"{TEST_DATABASE_PATH}{sufijo}").unlink(missing_ok=True)
-
-
-atexit.register(_limpiar_archivos_temporales)
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class PruebasORMIntegracion(unittest.TestCase):
     def setUp(self):
+        self.enterContext(base_orm_temporal())
         limpiar_base()
         with SessionLocal.begin() as session:
             sucursal = Sucursal(
@@ -58,10 +38,24 @@ class PruebasORMIntegracion(unittest.TestCase):
                 horario_atencion="9-18",
             )
             cliente = Cliente(
-                rut="1-9", nombre="Ana", correo="ana@example.com", telefono="1", direccion="A"
+                rut="1-9",
+                nombre="Ana",
+                correo="ana@example.com",
+                telefono="1",
+                direccion="A",
             )
             session.add_all([sucursal, cliente])
             session.flush()
+            session.add(
+                Usuario(
+                    cliente_id=cliente.id,
+                    correo=cliente.correo,
+                    contrasena_hash=hash_password("contrasena-demo-segura"),
+                    rol="cliente",
+                    estado="activo",
+                )
+            )
+            session.add(AuthPrincipal(tipo="cliente", principal_id=cliente.id))
             vehiculo = Vehiculo(
                 marca="Toyota",
                 modelo="Yaris",
@@ -81,11 +75,11 @@ class PruebasORMIntegracion(unittest.TestCase):
     def test_reserva_persiste_y_actualiza_relacion(self):
         reserva = crear_reserva(
             ReservaCrear(
-                cliente_id=self.cliente_id,
                 vehiculo_id=self.vehiculo_id,
                 fecha_vencimiento=date.today() + timedelta(days=1),
                 monto_reserva=10,
-            )
+            ),
+            self.cliente_id,
         )
         with SessionLocal() as session:
             self.assertEqual(session.get(Reserva, reserva["id"]).estado, "activa")
@@ -109,11 +103,11 @@ class PruebasORMIntegracion(unittest.TestCase):
         with self.assertRaises(ErrorAplicacion) as contexto:
             crear_reserva(
                 ReservaCrear(
-                    cliente_id=999,
                     vehiculo_id=self.vehiculo_id,
                     fecha_vencimiento=date.today() + timedelta(days=1),
                     monto_reserva=10,
-                )
+                ),
+                999,
             )
         self.assertEqual(contexto.exception.estado_http, 404)
 
@@ -163,13 +157,16 @@ class PruebasORMIntegracion(unittest.TestCase):
             proceso.wait(timeout=10)
 
     @staticmethod
-    def _solicitar(url: str, metodo: str, ruta: str, cuerpo=None):
+    def _solicitar(url: str, metodo: str, ruta: str, cuerpo=None, token: str | None = None):
         contenido = json.dumps(cuerpo).encode() if cuerpo is not None else None
         solicitud = Request(
             url + ruta,
             data=contenido,
             method=metodo,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                **({"Authorization": f"Bearer {token}"} if token else {}),
+            },
         )
         try:
             respuesta = urlopen(solicitud, timeout=5)
@@ -184,11 +181,11 @@ class PruebasORMIntegracion(unittest.TestCase):
 
     def test_persistencia_tras_reiniciar_proceso_sin_seeder(self):
         cuerpo = {
-            "cliente_id": self.cliente_id,
             "vehiculo_id": self.vehiculo_id,
             "fecha_vencimiento": (date.today() + timedelta(days=1)).isoformat(),
             "monto_reserva": 10,
         }
+        token = iniciar_sesion_cliente("ana@example.com", "contrasena-demo-segura").access_token
         primer_proceso, primera_url = self._iniciar_api()
         try:
             status, creada = self._solicitar(
@@ -196,6 +193,7 @@ class PruebasORMIntegracion(unittest.TestCase):
                 "POST",
                 "/reservas",
                 cuerpo,
+                token,
             )
             self.assertEqual(status, 201)
         finally:
@@ -207,6 +205,7 @@ class PruebasORMIntegracion(unittest.TestCase):
                 segunda_url,
                 "GET",
                 f"/reservas/{creada['id']}",
+                token=token,
             )
             self.assertEqual(status, 200)
             self.assertEqual(recuperada, creada)

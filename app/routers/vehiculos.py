@@ -2,8 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Path, Query, Response
+from fastapi import APIRouter, Body, Depends, Path, Query, Response
 
+from app.dependencies import require_permissions
 from app.schemas.error import ErrorRespuesta
 from app.schemas.vehiculo import (
     ConsultaVehiculos,
@@ -14,7 +15,42 @@ from app.schemas.vehiculo import (
 )
 from app.services import vehiculos as servicio
 
-router = APIRouter(prefix="/vehiculos", tags=["Vehiculos"])
+router = APIRouter(
+    prefix="/vehiculos",
+    tags=["Vehiculos"],
+    responses={
+        401: {
+            "model": ErrorRespuesta,
+            "description": "Se requiere una sesion valida.",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "error": {
+                            "code": "AUTHENTICATION_REQUIRED",
+                            "message": "Se requiere una sesion valida",
+                            "details": [],
+                        }
+                    }
+                }
+            },
+        },
+        403: {
+            "model": ErrorRespuesta,
+            "description": "El personal no tiene los permisos requeridos.",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "error": {
+                            "code": "INSUFFICIENT_PERMISSIONS",
+                            "message": "No tienes permiso para esta operacion",
+                            "details": [],
+                        }
+                    }
+                }
+            },
+        },
+    },
+)
 
 EJEMPLO_VEHICULO = {
     "id": 1,
@@ -28,6 +64,7 @@ EJEMPLO_VEHICULO = {
     "estado": "disponible",
     "sucursal_id": 1,
 }
+
 ERROR_404 = {
     "model": ErrorRespuesta,
     "description": "El vehiculo o la sucursal solicitada no existe",
@@ -43,6 +80,7 @@ ERROR_404 = {
         }
     },
 }
+
 ERROR_422 = {
     "model": ErrorRespuesta,
     "description": "Datos, campos adicionales o ID invalidos",
@@ -53,7 +91,10 @@ ERROR_422 = {
                     "code": "VALIDATION_ERROR",
                     "message": "Datos o parametros invalidos",
                     "details": [
-                        {"campo": "body.precio", "mensaje": "Input should be greater than 0"}
+                        {
+                            "campo": "body.precio",
+                            "mensaje": "Input should be greater than 0",
+                        }
                     ],
                 }
             }
@@ -66,9 +107,11 @@ ERROR_422 = {
     "",
     status_code=201,
     response_model=VehiculoRespuesta,
+    dependencies=[Depends(require_permissions("inventario:escribir"))],
     summary="Crear un vehiculo",
     description="Registra un vehiculo disponible en una sucursal existente. "
-    "El servidor asigna su ID y estado; ambos se rechazan en la entrada.",
+    "El servidor asigna su ID y estado; ambos se rechazan en la entrada. "
+    "Requiere personal con permiso inventario:escribir.",
     responses={
         201: {
             "description": "Vehiculo creado",
@@ -91,7 +134,8 @@ def crear_vehiculo(entrada: VehiculoCrear) -> dict[str, object]:
     "usa ID ascendente; los empates tambien se resuelven por ID ascendente. "
     "total cuenta coincidencias antes de paginar. Sin coincidencias, "
     "total_paginas es 0; una pagina fuera del rango conserva los totales "
-    "y devuelve items vacio.",
+    "y devuelve items vacio. "
+    "Consulta publica, disponible sin iniciar sesion.",
     responses={
         200: {
             "description": "Pagina de vehiculos",
@@ -110,7 +154,9 @@ def crear_vehiculo(entrada: VehiculoCrear) -> dict[str, object]:
         422: ERROR_422,
     },
 )
-def listar_vehiculos(consulta: Annotated[ConsultaVehiculos, Query()]) -> dict[str, object]:
+def listar_vehiculos(
+    consulta: Annotated[ConsultaVehiculos, Query()],
+) -> dict[str, object]:
     return servicio.listar_vehiculos(consulta)
 
 
@@ -118,7 +164,8 @@ def listar_vehiculos(consulta: Annotated[ConsultaVehiculos, Query()]) -> dict[st
     "/{id}",
     response_model=VehiculoRespuesta,
     summary="Consultar un vehiculo",
-    description="Obtiene todos los datos del vehiculo identificado por un ID positivo.",
+    description="Obtiene todos los datos del vehiculo identificado por un ID positivo. "
+    "Consulta publica, disponible sin iniciar sesion.",
     responses={
         200: {
             "description": "Vehiculo encontrado",
@@ -137,15 +184,24 @@ def obtener_vehiculo(
 @router.patch(
     "/{id}",
     response_model=VehiculoRespuesta,
+    dependencies=[Depends(require_permissions("inventario:escribir"))],
     summary="Actualizar un vehiculo parcialmente",
     description="Modifica solo los campos enviados. Rechaza ID, null y cuerpos vacios. "
     "La nueva sucursal debe existir. El unico cambio manual de estado "
     "permitido es disponible a vendido, sin reserva activa. "
-    "Vendido es final; un error deja todos los campos sin cambios.",
+    "Vendido es final; un error deja todos los campos sin cambios. "
+    "Requiere personal con permiso inventario:escribir.",
     responses={
         200: {
             "description": "Vehiculo actualizado",
-            "content": {"application/json": {"example": {**EJEMPLO_VEHICULO, "precio": 10500000}}},
+            "content": {
+                "application/json": {
+                    "example": {
+                        **EJEMPLO_VEHICULO,
+                        "precio": 10500000,
+                    }
+                }
+            },
         },
         400: {
             "model": ErrorRespuesta,
@@ -185,8 +241,14 @@ def actualizar_vehiculo(
     id: int = Path(gt=0, description="ID del vehiculo", examples=[1]),
     entrada: VehiculoActualizar = Body(
         openapi_examples={
-            "precio": {"summary": "Modificar solo el precio", "value": {"precio": 10500000}},
-            "venta": {"summary": "Marcar vendido", "value": {"estado": "vendido"}},
+            "precio": {
+                "summary": "Modificar solo el precio",
+                "value": {"precio": 10500000},
+            },
+            "venta": {
+                "summary": "Marcar vendido",
+                "value": {"estado": "vendido"},
+            },
         }
     ),
 ) -> dict[str, object]:
@@ -196,11 +258,15 @@ def actualizar_vehiculo(
 @router.delete(
     "/{id}",
     status_code=204,
+    dependencies=[Depends(require_permissions("inventario:escribir"))],
     summary="Eliminar un vehiculo sin historial",
     description="Elimina el vehiculo si ninguna reserva lo referencia, incluso cancelada "
-    "o vencida. Devuelve 204 sin cuerpo y no reutiliza el ID eliminado.",
+    "o vencida. Devuelve 204 sin cuerpo. En SQLite no reutiliza el ID eliminado. "
+    "Requiere personal con permiso inventario:escribir.",
     responses={
-        204: {"description": "Vehiculo eliminado; respuesta sin cuerpo"},
+        204: {
+            "description": "Vehiculo eliminado; respuesta sin cuerpo",
+        },
         404: ERROR_404,
         409: {
             "model": ErrorRespuesta,

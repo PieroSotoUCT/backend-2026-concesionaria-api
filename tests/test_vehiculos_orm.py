@@ -14,8 +14,8 @@ from urllib.request import Request, urlopen
 
 from tests.soporte_bd import entorno_base_temporal
 
-
 RAIZ = Path(__file__).resolve().parents[1]
+TOKEN: str | None = None
 
 
 def solicitar(
@@ -26,7 +26,13 @@ def solicitar(
 ) -> tuple[int, object | None]:
     cuerpo = json.dumps(datos).encode() if datos is not None else None
     peticion = Request(
-        url + ruta, data=cuerpo, method=metodo, headers={"Content-Type": "application/json"}
+        url + ruta,
+        data=cuerpo,
+        method=metodo,
+        headers={
+            "Content-Type": "application/json",
+            **({"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}),
+        },
     )
     try:
         respuesta = urlopen(peticion, timeout=5)
@@ -121,6 +127,7 @@ import json
 from datetime import date, timedelta
 from app.db import SessionLocal
 from app.models import Cliente, Reserva, Sucursal, Vehiculo
+from app.services.autenticacion import emitir_sesion_personal_tras_mfa
 with SessionLocal.begin() as session:
     a = Sucursal(nombre='Centro', direccion='A', ciudad='Temuco',
                  telefono='1', horario_atencion='9-18')
@@ -149,8 +156,14 @@ with SessionLocal.begin() as session:
         session.add(Reserva(cliente=cliente, vehiculo=vehiculo,
             fecha_reserva=date.today() - timedelta(days=2),
             fecha_vencimiento=fecha, monto_reserva=10, estado=estado))
-    print(json.dumps({'sucursales': [a.id, b.id],
-                      'vehiculos': [v.id for v in vehiculos]}))
+from tests.soporte_personal import crear_personal_prueba
+personal_id = crear_personal_prueba()
+token = emitir_sesion_personal_tras_mfa(
+    personal_id, {'inventario:leer', 'inventario:escribir'}
+).access_token
+print(json.dumps({'sucursales': [a.id, b.id],
+                  'vehiculos': [v.id for v in vehiculos],
+                  'token': token}))
 """
             salida = subprocess.run(
                 [sys.executable, "-c", sembrado],
@@ -161,6 +174,8 @@ with SessionLocal.begin() as session:
                 text=True,
             )
             ids = json.loads(salida.stdout)
+            global TOKEN
+            TOKEN = ids["token"]
             centro, sur = ids["sucursales"]
             libre, reservado, vencido, historial = ids["vehiculos"]
             with socket.socket() as conexion:
