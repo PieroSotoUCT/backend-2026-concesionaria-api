@@ -53,13 +53,13 @@ class ServicioTotp:
     def __init__(self, reloj: Callable[[], float] = time.time) -> None:
         self._reloj = reloj
 
-    def preparar_activacion(self, cuenta_id: int) -> ActivacionTotp:
+    def preparar_activacion(self, cuenta_id: int, *, etiqueta: str | None = None) -> ActivacionTotp:
         """Solo después de verificar la identidad y el rol persistido del empleado."""
         ahora = int(self._reloj())
         desafio = DesafioTotp(token_urlsafe(32), ahora + VIGENCIA_ACTIVACION)
         secreto = pyotp.random_base32()
         uri = pyotp.TOTP(secreto).provisioning_uri(
-            name=f"Personal {cuenta_id}", issuer_name="Concesionaria UCT"
+            name=etiqueta or f"Personal {cuenta_id}", issuer_name="Concesionaria UCT"
         )
         qr = repositorio.crear_qr(uri)
         cifrado = repositorio.cifrar_secreto(cuenta_id, secreto)
@@ -127,16 +127,25 @@ class ServicioTotp:
             )
         return desafio
 
-    def verificar_desafio(self, token: str, codigo: str) -> int:
+    def verificar_desafio(self, token: str, codigo: str, *, cuenta_id: int | None = None) -> int:
         """Devuelve el ID de cuenta del intento consumido para la emisión de sesión."""
-        return self._verificar(token, codigo, activacion_cuenta=None)
+        return self._verificar(token, codigo, activacion_cuenta=None, cuenta_login=cuenta_id)
 
-    def _verificar(self, token: str, codigo: str, *, activacion_cuenta: int | None) -> int:
+    def _verificar(
+        self,
+        token: str,
+        codigo: str,
+        *,
+        activacion_cuenta: int | None,
+        cuenta_login: int | None = None,
+    ) -> int:
         ahora = int(self._reloj())
         huella = _hash_token(token)
         with SessionLocal.begin() as session:
             factor = session.scalar(select(FactorTotp).where(FactorTotp.desafio_hash == huella))
             if factor is None or factor.vence_en is None or factor.vence_en <= ahora:
+                raise _desafio_invalido()
+            if cuenta_login is not None and factor.cuenta_id != cuenta_login:
                 raise _desafio_invalido()
             if activacion_cuenta is None:
                 if factor.ultimo_paso is None:

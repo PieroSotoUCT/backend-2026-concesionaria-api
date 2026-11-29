@@ -133,6 +133,8 @@ class PruebasOpenAPI(unittest.TestCase):
             [
                 ("/auth/registro", "post", [403, 409, 422]),
                 ("/auth/login", "post", [401, 403, 422]),
+                ("/auth/personal/login", "post", [401, 403, 409, 422, 503]),
+                ("/auth/personal/totp/verificar", "post", [401, 403, 409, 422, 429, 503]),
                 ("/auth/me", "get", [401]),
                 ("/auth/refresh", "post", [401, 403, 422]),
                 ("/auth/logout", "post", [401, 403, 422]),
@@ -145,6 +147,8 @@ class PruebasOpenAPI(unittest.TestCase):
         operaciones = [
             ("/auth/registro", "post", 201, "RegistroClienteRespuesta"),
             ("/auth/login", "post", 200, "SesionRespuesta"),
+            ("/auth/personal/login", "post", 200, "DesafioPersonalRespuesta"),
+            ("/auth/personal/totp/verificar", "post", 200, "SesionRespuesta"),
             ("/auth/refresh", "post", 200, "SesionRespuesta"),
             ("/auth/me", "get", 200, "UsuarioActualRespuesta"),
             (
@@ -205,6 +209,8 @@ class PruebasOpenAPI(unittest.TestCase):
             ("/sucursales/{id}", "get"),
             ("/auth/registro", "post"),
             ("/auth/login", "post"),
+            ("/auth/personal/login", "post"),
+            ("/auth/personal/totp/verificar", "post"),
             ("/auth/forgot-password", "post"),
             ("/auth/reset-password", "post"),
         ]

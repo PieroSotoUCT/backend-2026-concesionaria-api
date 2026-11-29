@@ -227,73 +227,61 @@ def registrar_cliente(
         ) from error
 
 
-def iniciar_sesion_cliente(
-    correo: str,
-    password: str,
-) -> TokensSesion:
-    """Autentica una cuenta de cliente mediante correo y contrasena."""
-    validar_configuracion_jwt()
+def _validar_credenciales(session: Session, correo: str, password: str, rol: str) -> Usuario | None:
+    """Actualiza los intentos en la transaccion del llamador."""
+    usuario = repositorio_usuarios.buscar_por_correo(session, correo, bloquear=True)
+    ahora = _ahora()
+    if (
+        usuario is None
+        or usuario.rol != rol
+        or usuario.estado != "activo"
+        or (rol == "cliente" and usuario.cliente_id is None)
+        or (usuario.bloqueado_hasta is not None and usuario.bloqueado_hasta > ahora)
+    ):
+        verify_password(password, HASH_SIMULADO)
+        return None
+    if usuario.bloqueado_hasta is not None:
+        _reiniciar_intentos(usuario)
+    if not verify_password(password, usuario.contrasena_hash):
+        _registrar_intento_fallido(usuario, ahora)
+        return None
+    _reiniciar_intentos(usuario)
+    if password_needs_rehash(usuario.contrasena_hash):
+        usuario.contrasena_hash = hash_password(password)
+    return usuario
 
-    resultado: TokensSesion | None = None
 
+def autenticar_personal(correo: str, password: str) -> int:
+    """Comprueba credenciales de personal sin conceder una sesion."""
+    usuario_id = None
     with SessionLocal.begin() as session:
         _serializar_escritura(session)
+        usuario = _validar_credenciales(session, correo, password, "personal")
+        if usuario is not None:
+            usuario_id = usuario.id
+    if usuario_id is None:
+        raise _credenciales_invalidas()
+    return usuario_id
 
-        usuario = repositorio_usuarios.buscar_por_correo(
-            session,
-            correo,
-            bloquear=True,
-        )
 
-        ahora = _ahora()
-
-        if (
-            usuario is None
-            or usuario.rol != "cliente"
-            or usuario.estado != "activo"
-            or usuario.cliente_id is None
-        ):
-            verify_password(password, HASH_SIMULADO)
-
-        elif usuario.bloqueado_hasta is not None and usuario.bloqueado_hasta > ahora:
-            verify_password(password, HASH_SIMULADO)
-
-        else:
-            if usuario.bloqueado_hasta is not None:
-                _reiniciar_intentos(usuario)
-
-            if not verify_password(
-                password,
-                usuario.contrasena_hash,
-            ):
-                _registrar_intento_fallido(usuario, ahora)
-
-            else:
-                estado = _obtener_principal_cliente(
+def iniciar_sesion_cliente(correo: str, password: str) -> TokensSesion:
+    """Autentica una cuenta de cliente mediante correo y contrasena."""
+    validar_configuracion_jwt()
+    resultado = None
+    with SessionLocal.begin() as session:
+        _serializar_escritura(session)
+        usuario = _validar_credenciales(session, correo, password, "cliente")
+        if usuario is not None:
+            estado = _obtener_principal_cliente(session, usuario.cliente_id)
+            if estado is not None:
+                resultado = _crear_sesion(
                     session,
-                    usuario.cliente_id,
+                    Principal("cliente", usuario.cliente_id, frozenset()),
+                    estado.token_version,
+                    mfa=False,
                 )
-
-                if estado is not None:
-                    _reiniciar_intentos(usuario)
-
-                    if password_needs_rehash(usuario.contrasena_hash):
-                        usuario.contrasena_hash = hash_password(password)
-
-                    resultado = _crear_sesion(
-                        session,
-                        Principal(
-                            "cliente",
-                            usuario.cliente_id,
-                            frozenset(),
-                        ),
-                        estado.token_version,
-                        mfa=False,
-                    )
-
     if resultado is None:
         raise _credenciales_invalidas()
-
     return resultado
 
 

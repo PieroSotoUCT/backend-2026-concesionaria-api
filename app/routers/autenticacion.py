@@ -20,6 +20,8 @@ from app.errores import ErrorAplicacion, cuerpo_error
 from app.models import Usuario
 from app.schemas.autenticacion import (
     ClienteRegistrar,
+    DesafioPersonalRespuesta,
+    VerificacionPersonalSolicitud,
     CredencialesCliente,
     MensajeAutenticacionRespuesta,
     RecuperacionSolicitud,
@@ -30,9 +32,10 @@ from app.schemas.autenticacion import (
     UsuarioActualRespuesta,
 )
 from app.schemas.error import ErrorRespuesta
-from app.security import Principal, exigir_autenticacion
+from app.security import PERMISOS_PERSONAL, Principal, exigir_autenticacion
 from app.services import autenticacion as servicio
 from app.services import rate_limit, recuperacion
+from app.services.totp import ServicioTotp
 
 router = APIRouter(prefix="/auth", tags=["Autenticacion"])
 COOKIE_REFRESH = "refresh_token"
@@ -371,3 +374,50 @@ def restablecer_contrasena(
     return MensajeAutenticacionRespuesta(
         mensaje=mensaje,
     )
+
+
+@router.post(
+    "/personal/login",
+    response_model=DesafioPersonalRespuesta,
+    summary="Validar contrasena del personal e iniciar el desafio TOTP",
+    responses={
+        401: ERROR_401,
+        403: {"model": ErrorRespuesta, "description": "Origen no permitido o TOTP sin activar"},
+        409: {"model": ErrorRespuesta, "description": "Estado concurrente del segundo factor"},
+        422: ERROR_422,
+        503: {"model": ErrorRespuesta, "description": "Segundo factor no disponible"},
+    },
+)
+def iniciar_login_personal(
+    entrada: CredencialesCliente, request: Request, response: Response
+) -> DesafioPersonalRespuesta:
+    _validar_origen(request)
+    response.headers["Cache-Control"] = "no-store"
+    cuenta_id = servicio.autenticar_personal(str(entrada.correo), entrada.contrasena)
+    desafio = ServicioTotp().iniciar_desafio(cuenta_id)
+    return DesafioPersonalRespuesta(desafio=desafio.token, vence_en=desafio.vence_en)
+
+
+@router.post(
+    "/personal/totp/verificar",
+    response_model=SesionRespuesta,
+    response_model_exclude_unset=True,
+    summary="Completar el segundo factor y emitir la sesion del personal",
+    responses={
+        401: ERROR_401,
+        403: ERROR_403,
+        409: {"model": ErrorRespuesta, "description": "Desafio consumido concurrentemente"},
+        422: ERROR_422,
+        429: {"model": ErrorRespuesta, "description": "Limite de intentos TOTP"},
+        503: {"model": ErrorRespuesta, "description": "Segundo factor no disponible"},
+    },
+)
+def completar_login_personal(
+    entrada: VerificacionPersonalSolicitud, request: Request, response: Response
+) -> dict[str, object]:
+    _validar_origen(request)
+    response.headers["Cache-Control"] = "no-store"
+    cuenta_id = servicio.autenticar_personal(str(entrada.correo), entrada.contrasena)
+    ServicioTotp().verificar_desafio(entrada.desafio, entrada.codigo, cuenta_id=cuenta_id)
+    tokens = servicio.emitir_sesion_personal_tras_mfa(cuenta_id, PERMISOS_PERSONAL)
+    return _entregar_sesion(request, response, tokens)
