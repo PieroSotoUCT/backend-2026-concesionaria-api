@@ -373,9 +373,19 @@ with SessionLocal.begin() as session:
         )
         self.assertEqual(status, 409)
 
-        status, _, _ = solicitar(self.url, "GET", "/vehiculos")
+        for token_catalogo in (None, access):
+            status, catalogo, _ = solicitar(self.url, "GET", "/vehiculos", token=token_catalogo)
+            self.assertEqual(status, 200)
+            self.assertGreater(catalogo["total"], 0)
+            vehiculo_id = catalogo["items"][0]["id"]
+            status, detalle, _ = solicitar(
+                self.url, "GET", f"/vehiculos/{vehiculo_id}", token=token_catalogo
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(detalle["id"], vehiculo_id)
+        status, _, _ = solicitar(self.url, "POST", "/vehiculos", {})
         self.assertEqual(status, 401)
-        status, _, _ = solicitar(self.url, "GET", "/vehiculos", token=access)
+        status, _, _ = solicitar(self.url, "POST", "/vehiculos", {}, token=access)
         self.assertEqual(status, 403)
         emitir_solo_lectura = """
 import json

@@ -87,7 +87,6 @@ def crear_vehiculo(entrada: VehiculoCrear) -> dict[str, object]:
 @router.get(
     "",
     response_model=VehiculosPaginados,
-    dependencies=[Depends(require_permissions("inventario:leer"))],
     summary="Listar vehiculos",
     description="Combina filtros, luego ordena y finalmente pagina. Los precios son "
     "inclusivos y precio_min no puede superar precio_max. Sin ordenar_por "
@@ -120,7 +119,6 @@ def listar_vehiculos(consulta: Annotated[ConsultaVehiculos, Query()]) -> dict[st
 @router.get(
     "/{id}",
     response_model=VehiculoRespuesta,
-    dependencies=[Depends(require_permissions("inventario:leer"))],
     summary="Consultar un vehiculo",
     description="Obtiene todos los datos del vehiculo identificado por un ID positivo.",
     responses={

@@ -69,7 +69,7 @@ Se agregó la migración `20261127_auth_sessions`, registro e inicio de sesión
 de clientes, access JWT de cinco minutos, refresh opaco rotativo con detección
 de reutilización, logout y revocación por cambio de clave. Las rutas de
 reservas derivan el cliente de la identidad y filtran por propietario; las
-rutas de inventario requieren permisos explícitos de personal. El contrato de
+escrituras de inventario requieren permisos explícitos de personal. El catálogo se mantiene público. El contrato de
 integración MFA de Piero, restablecimiento para Gabriel, cookies, CSRF y CORS
 está en [docs/autenticacion-sesiones.md](docs/autenticacion-sesiones.md).
 

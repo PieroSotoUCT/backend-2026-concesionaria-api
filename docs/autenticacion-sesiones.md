@@ -50,7 +50,7 @@ Solo acepta permisos de inventario definidos:
 
 | Operaciones | Permiso |
 |---|---|
-| `GET /vehiculos`, `GET /vehiculos/{id}` | `inventario:leer` |
+| `GET /vehiculos`, `GET /vehiculos/{id}` | Público, sin sesión |
 | `POST`, `PATCH`, `DELETE /vehiculos` | `inventario:escribir` |
 
 El E2E de permisos y los recorridos de inventario se ejecutan con:
