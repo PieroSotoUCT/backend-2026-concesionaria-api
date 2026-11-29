@@ -779,8 +779,8 @@ Consultar [evidencias-pruebas.md](evidencias-pruebas.md) para la especificación
 
 ## 25. Limitaciones y coordinación pendiente
 
-- Completar el flujo HTTP de autenticación de personal.
-- Conectar la verificación TOTP con la emisión de sesión.
+- Verificar el escaneo de los teléfonos reales siguiendo [personal.md](personal.md).
+- Confirmar en CI las rutas de login del personal y verificación TOTP.
 - Coordinar la asociación física entre Usuario y TOTP.
 - Verificar la configuración de proxies confiables.
 - Verificar cookies Secure bajo HTTPS institucional.

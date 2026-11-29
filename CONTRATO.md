@@ -842,3 +842,7 @@ No se considera confirmada la integración definitiva hasta disponer de evidenci
 El código, los esquemas Pydantic, las migraciones y las pruebas automatizadas constituyen la referencia ejecutable del contrato.
 
 Cualquier modificación de comportamiento debe acompañarse de la actualización de los contratos y pruebas correspondientes.
+
+## Acceso HTTP del personal con TOTP
+
+POST /auth/personal/login comprueba correo y contraseña de una cuenta activa de personal y devuelve un desafío de 180 segundos. POST /auth/personal/totp/verificar recibe correo, contraseña actual, desafío y código de seis dígitos. Emite SesionRespuesta únicamente después de comprobar que el desafío pertenece a la cuenta y consumir el código. No recibe permisos ni un ID objetivo del cliente HTTP. Los errores y esquemas se publican en OpenAPI. La provisión administrativa y el QR se describen en [docs/personal.md](docs/personal.md).
