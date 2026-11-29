@@ -1,65 +1,53 @@
-# Avance de Roberto
+# Avance de Roberto González
 
-## Estado de trabajo
+## Estado local
 
-- Rama local: `fix/reservas-pruebas-orm`.
-- Commit local solicitado; no se autoriza push.
-- El PDF de la guia no estaba disponible; el usuario autorizo usar las etapas
-  y reglas compartidas como referencia.
+Trabajo realizado en `feat/entrega-iii-roberto`, sin commits, push, PR ni
+despliegue. El PR #10 de Piero se incorporó localmente con `--no-commit` y se
+conservaron todos los cambios previos. La base TOTP queda antes de sesiones:
+`20261125_factores_totp` -> `20261127_auth_sessions` ->
+`20261128_reserva_activa_unica`.
 
-## Etapas completadas
+## Responsabilidad implementada
 
-1. **Diagnostico:** se confirmo el estado inicial de Git, el uso de ORM en el
-   servicio y los problemas de aislamiento de las pruebas antiguas.
-2. **Contrato y reglas:** el alta rechaza vehiculos con otra reserva activa,
-   los ejemplos OpenAPI usan fechas actuales y las descripciones reflejan las
-   reglas y respuestas.
-3. **ORM e integracion:** se unifico el procesamiento de vencimientos en
-   `procesar_vencimientos_en_sesion(session, hoy=None)`. El llamador controla
-   el commit; el adaptador `procesar_vencimientos(hoy=None)` conserva una
-   transaccion independiente para uso aislado.
-4. **Pruebas y aislamiento:** `test_reservas.py` y
-   `test_orm_integracion.py` migran SQLite temporal antes de importar la
-   aplicacion, usan fixtures ORM y heredan la URL en servidores hijos. Se
-   verifican rollback tras una escritura, doble intento de reserva y
-   persistencia al reiniciar el proceso sin seeder.
-5. **Evidencias y entrega propia:** creados
-   `docs/evidencias-pruebas.md`, `docs/reservas.md` y
-   `tests_manual/reservas.http`. La suite global y los aportes de otros
-   modulos siguen pendientes.
+- Emisión y validación de access JWT con algoritmo, firma, propósito, sujeto,
+  expiración, versión del principal y familia activa.
+- Refresh opaco con hash persistido, rotación, detección de reutilización,
+  revocación por logout y reinicio de contraseña.
+- Dependencia reutilizable para identidad autenticada y permisos.
+- Cookies HttpOnly, protección CSRF, orígenes CORS explícitos y Bearer para
+  acceso.
+- Reservas enlazadas al cliente del access, sin aceptar `cliente_id` en HTTP;
+  listado, consulta y cancelación filtrados por propietario.
+- Restricción persistida para impedir dos reservas activas del mismo vehículo
+  bajo solicitudes concurrentes.
+- Interfaz documentada para que Piero emita sesión personal solo después de
+  verificar TOTP y para que Gabriel invalide sesiones al recuperar claves.
 
-## Validacion ejecutada
-
-Desde la raiz del proyecto:
+## Verificación
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_orm_integracion tests.test_reservas
-.\.venv\Scripts\python.exe -m unittest tests.test_reservas
-.\.venv\Scripts\python.exe -m unittest tests.test_orm_integracion
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
+.\.venv\Scripts\python.exe -m coverage erase
+.\.venv\Scripts\python.exe -m coverage run -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m coverage report -m
 ```
 
-Resultados reales: 20 pruebas juntas, 17 de reservas por separado y 3 de
-integracion por separado; todas pasaron. Tambien pasaron `compileall` para
-`app` y `tests`, y `git diff --check`. No se ejecuto la suite completa porque
-los tests actuales de clientes y sucursales aun dependen de colecciones en
-memoria, y los de vehiculos usan datos demo sin aislamiento confirmado.
+Resultado local: 66 pruebas aprobadas, Ruff y formato correctos, 85,30 % de
+cobertura y un único head de Alembic. Las pruebas concurrentes pasaron
+repetidamente: una sola renovación o reserva puede prevalecer.
 
-## Integracion pendiente
+## Interfaces de integración
 
-- **Piero:** llamar `procesar_vencimientos_en_sesion(session)` desde las
-  operaciones de vehiculos dentro de su transaccion; validar filtros,
-  orden, paginacion, CRUD y recuperacion de disponibilidad por HTTP.
-- **Gabriel:** migrar y aislar sus pruebas de clientes y sucursales; entregar
-  resultados de persistencia y validaciones.
-- **Grupo:** ejecutar migracion, seeder, relaciones, errores uniformes y
-  suite completa cuando las pruebas de todos los modulos esten aisladas.
+- **Piero:** después de `verificar_desafio`, volver a comprobar estado y rol y
+  llamar `emitir_sesion_personal_tras_mfa(personal_id, permisos)`.
+- **Gabriel:** después de validar recuperación, llamar
+  `restablecer_contrasena_cliente(cliente_id, nueva_contrasena)`.
+- El restablecimiento incrementa la versión persistida y revoca todas las
+  familias; los access y refresh anteriores dejan de pasar.
 
-## Revision de atribucion Git
+## Pendiente
 
-Seis commits historicos del modulo aparecen con el autor `Dev Reservas` y el
-committer `rgonzalez2026-ui`: `b8fc8de`, `3363ea9`, `853b28f`, `6d42d69`,
-`067085f` y `243e8fa`. No se modificaron autores, fechas ni historial. La
-persona responsable confirmo que el alias `Dev Reservas` es intencional.
-
-No se creo un PR ni se subieron cambios; hacerlo requiere la autorizacion
-expresa del usuario.
+Revisar el diff integrado, crear los commits significativos cuando el usuario
+lo autorice y completar un PR integrado. No se ha subido ni desplegado nada.

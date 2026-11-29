@@ -12,6 +12,14 @@ def listar(session: Session) -> list[Reserva]:
     return list(session.scalars(select(Reserva).order_by(Reserva.id)))
 
 
+def listar_de_cliente(session: Session, cliente_id: int) -> list[Reserva]:
+    return list(
+        session.scalars(
+            select(Reserva).where(Reserva.cliente_id == cliente_id).order_by(Reserva.id)
+        )
+    )
+
+
 def listar_activas(session: Session) -> list[Reserva]:
     return list(session.scalars(select(Reserva).where(Reserva.estado == "activa")))
 

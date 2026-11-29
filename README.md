@@ -6,7 +6,8 @@ persisten mediante SQLAlchemy en SQLite local o PostgreSQL con Docker. Alembic p
 
 ## Estado y requisitos
 
-La API integrada tiene los 15 endpoints de negocio acordados y `GET /health`.
+La API integrada tiene los 15 endpoints de negocio acordados, rutas de
+autenticacion y `GET /health`.
 Las cuatro entidades se guardan mediante ORM; los campos, estados y errores
 estan en [CONTRATO.md](CONTRATO.md).
 
@@ -25,13 +26,16 @@ quieres otra base, cambia la URL **antes** de migrar e iniciar:
 
 ```powershell
 $env:CONCESIONARIA_DATABASE_URL = "sqlite:///./concesionaria.db"
+$env:CONCESIONARIA_JWT_SECRET = & .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
 Remove-Item Env:CONCESIONARIA_DATOS_DEMO -ErrorAction SilentlyContinue
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 `.env.example` muestra la variable sin secretos; la aplicacion no carga
-archivos `.env` automaticamente. Importar `app.main` no crea tablas. Para
+archivos `.env` automaticamente. `CONCESIONARIA_JWT_SECRET` debe ser estable
+entre reinicios y tener al menos 32 bytes. `CONCESIONARIA_CORS_ORIGINS` es una
+lista separada por comas de origenes exactos, sin comodines. Importar `app.main` no crea tablas. Para
 preparar una copia limpia, ejecuta siempre `alembic upgrade head` antes de
 iniciar. La revision nueva actualiza tambien una base de la revision anterior
 sin borrar registros.
@@ -78,10 +82,19 @@ las fixtures de pruebas.
 | Reservas | `POST /reservas`, `GET /reservas`, `GET /reservas/{id}`, `PATCH /reservas/{id}` | Roberto |
 
 `GET /health` no cuenta como endpoint de negocio. `POST` responde 201;
-consultas y `PATCH`, 200; `DELETE /vehiculos/{id}`, 204 sin cuerpo. Los
+consultas y `PATCH`, 200; `DELETE /vehiculos/{id}` y `/auth/logout`, 204 sin cuerpo. Los
 errores controlados siguen
 `{"error":{"code":"...","message":"...","details":[]}}`: 400 para
-reglas, 404 para ausentes, 409 para conflictos y 422 para datos invalidos.
+reglas, 401 para identidad ausente/invalida, 403 para permisos/origen/CSRF
+insuficientes, 404 para ausentes, 409 para conflictos y 422 para datos invalidos.
+
+La autenticacion esta en `POST /auth/registro`, `/auth/login`, `/auth/refresh`
+y `/auth/logout`. El access JWT dura cinco minutos; el refresh opaco rota y
+se guarda solo como hash. Las reservas exigen `Authorization: Bearer ...`;
+su cliente se toma del token, nunca del cuerpo. Para navegador, configura los
+origenes exactos y usa las cookies HttpOnly/SameSite=Lax y la proteccion CSRF
+descritas en [docs/autenticacion-sesiones.md](docs/autenticacion-sesiones.md).
+La app debe ejecutarse tras aplicar `alembic upgrade head`.
 
 `GET /vehiculos` filtra por `marca`, `estado`, `sucursal_id`, `precio_min` y
 `precio_max`; ordena por `precio`, `anio` o `kilometraje`; y pagina con
@@ -129,6 +142,8 @@ Cubren CRUD, validaciones, reglas, filtros, orden, paginacion, vencimientos,
 claves foraneas, migracion, no reutilizacion de IDs y persistencia tras
 reiniciar Uvicorn. `limpiar_base()` se usa solo sobre bases temporales de
 prueba; no lo ejecutes sobre `concesionaria.db` ni sobre una API en uso.
+El recorrido HTTP de autenticacion y permisos se ejecuta con
+`.\.venv\Scripts\python.exe -m unittest tests.test_autenticacion_http -v`.
 Los diagramas estan en [docs/diagramas.md](docs/diagramas.md) y los casos
 reproducibles en [docs/evidencias-pruebas.md](docs/evidencias-pruebas.md).
 El servicio interno TOTP para el personal y su integración pendiente se
@@ -138,6 +153,10 @@ La presentacion del proyecto es el 2 de noviembre de 2026 a las 10:05.
 ## Docker y PostgreSQL
 
 Desde la raíz, con Docker Compose y una copia limpia, copia `.env.example` a `.env`. Asigna a `POSTGRES_PASSWORD` una clave hexadecimal generada para este entorno. Puedes generarla con `python -c "import secrets; print(secrets.token_hex(32))"`. Conserva el archivo local. Para probar el segundo factor configura también la clave Fernet indicada en [docs/totp.md](docs/totp.md).
+Configura además `CONCESIONARIA_JWT_SECRET` con al menos 32 bytes aleatorios
+estables entre recreaciones. Compose valida su presencia antes de arrancar;
+si se usa un navegador, define `CONCESIONARIA_CORS_ORIGINS` con sus orígenes
+exactos y separados por comas.
 
 ```powershell
 docker compose build api
@@ -148,6 +167,8 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 ```
 
 Compose levanta PostgreSQL 17, espera su disponibilidad, ejecuta Alembic y arranca la API. Construye la conexión interna con el host `db`, el usuario y la base `concesionaria` y la contraseña de Compose. El puerto interno de la API es 8000. Puedes cambiar los puertos locales con `API_PORT` y `VISOR_PORT`. Adminer escucha en <http://127.0.0.1:8080> con el sistema PostgreSQL y servidor `db`. Los dos puertos publicados quedan ligados al equipo local.
+Las variables de sesión y CORS se inyectan tanto en el servicio migrador
+como en la API.
 
 En una base de demostración vacía, ejecuta una vez `docker compose exec api python -m app.datos_demo`. Para verificar persistencia:
 

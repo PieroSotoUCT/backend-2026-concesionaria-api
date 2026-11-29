@@ -3,20 +3,24 @@
 import atexit
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
+from threading import Barrier
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TEST_DATABASE_PATH = Path(tempfile.gettempdir()) / f"concesionaria-tests-{os.getpid()}.db"
 os.environ["CONCESIONARIA_DATABASE_URL"] = f"sqlite:///{TEST_DATABASE_PATH.as_posix()}"
+os.environ.setdefault("CONCESIONARIA_JWT_SECRET", secrets.token_urlsafe(32))
 os.environ.pop("CONCESIONARIA_DATOS_DEMO", None)
 os.environ["PYTHONPATH"] = os.pathsep.join(
     filter(None, (str(PROJECT_ROOT), os.environ.get("PYTHONPATH", "")))
@@ -37,6 +41,10 @@ from app.models import Cliente, Reserva, Sucursal, Vehiculo
 from app.repositories.datos import limpiar_base
 from app.schemas.reserva import ReservaCrear
 from app.services import reservas as servicio
+from app.services.autenticacion import (
+    emitir_sesion_personal_tras_mfa,
+    iniciar_sesion_cliente,
+)
 
 
 def _limpiar_archivos_temporales() -> None:
@@ -53,15 +61,20 @@ from datetime import date, timedelta
 import uvicorn
 from app.db import SessionLocal
 from app.main import app
-from app.models import Cliente, Reserva, Sucursal, Vehiculo
+from app.models import AuthPrincipal, Cliente, Reserva, Sucursal, Vehiculo
+from app.security import hash_password
 
 with SessionLocal.begin() as session:
     sucursal = Sucursal(nombre="Centro", direccion="A", ciudad="Temuco",
                         telefono="1", horario_atencion="9-18")
-    cliente = Cliente(rut="1-9", nombre="Ana", correo="ana@example.com",
-                      telefono="1", direccion="A")
+    cliente = Cliente(
+        rut="1-9", nombre="Ana", correo="ana@example.com",
+        telefono="1", direccion="A",
+        contrasena_hash=hash_password("contrasena-demo-segura"),
+    )
     session.add_all([sucursal, cliente])
     session.flush()
+    session.add(AuthPrincipal(tipo="cliente", principal_id=cliente.id))
     vehiculos = []
     for estado in ("disponible", "disponible", "reservado", "vendido"):
         vehiculo = Vehiculo(
@@ -113,9 +126,8 @@ def sembrar_servicio() -> tuple[int, list[int]]:
         return cliente.id, [vehiculo.id for vehiculo in vehiculos]
 
 
-def entrada(cliente_id: int, vehiculo_id: int, **cambios: object) -> ReservaCrear:
+def entrada(_cliente_id: int, vehiculo_id: int, **cambios: object) -> ReservaCrear:
     base = {
-        "cliente_id": cliente_id,
         "vehiculo_id": vehiculo_id,
         "fecha_vencimiento": date.today() + timedelta(days=7),
         "monto_reserva": 500000,
@@ -155,14 +167,49 @@ class PruebasServicioReservas(unittest.TestCase):
         with SessionLocal() as session:
             return session.get(Reserva, reserva_id).estado
 
+    def _crear(self, datos: ReservaCrear, cliente_id: int | None = None):
+        return servicio.crear_reserva(datos, self.cliente_id if cliente_id is None else cliente_id)
+
+    def _cancelar(self, reserva_id: int):
+        return servicio.cancelar_reserva(reserva_id, self.cliente_id)
+
     def test_crear_reserva_marca_vehiculo_reservado(self):
-        reserva = servicio.crear_reserva(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        reserva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
         self.assertEqual(reserva["estado"], "activa")
         self.assertEqual(reserva["fecha_reserva"], date.today())
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "reservado")
 
+    def test_dos_reservas_simultaneas_solo_crean_una(self):
+        barrera = Barrier(2, timeout=5)
+
+        def reservar():
+            barrera.wait()
+            try:
+                return self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
+            except ErrorAplicacion as error:
+                return error.estado_http
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            resultados = list(pool.map(lambda _: reservar(), range(2)))
+
+        self.assertEqual(
+            sum(isinstance(resultado, dict) for resultado in resultados),
+            1,
+        )
+        self.assertIn(409, resultados)
+        with SessionLocal() as session:
+            self.assertEqual(
+                session.scalar(
+                    select(Reserva.id).where(
+                        Reserva.vehiculo_id == self.vehiculo_ids[0],
+                        Reserva.estado == "activa",
+                    )
+                ),
+                next(resultado["id"] for resultado in resultados if isinstance(resultado, dict)),
+            )
+
     def test_reservar_hoy_es_valido(self):
-        reserva = servicio.crear_reserva(
+        reserva = self._crear(
             entrada(
                 self.cliente_id,
                 self.vehiculo_ids[0],
@@ -172,22 +219,19 @@ class PruebasServicioReservas(unittest.TestCase):
         self.assertEqual(reserva["estado"], "activa")
 
     def test_cliente_o_vehiculo_inexistente_da_404_sin_efectos(self):
-        for cambios in ({"cliente_id": 999}, {"vehiculo_id": 999}):
-            datos = entrada(
-                self.cliente_id,
-                self.vehiculo_ids[0],
-            ).model_dump()
-            datos.update(cambios)
-            with self.assertRaises(ErrorAplicacion) as contexto:
-                servicio.crear_reserva(ReservaCrear(**datos))
-            self.assertEqual(contexto.exception.estado_http, 404)
+        with self.assertRaises(ErrorAplicacion) as contexto:
+            self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]), 999)
+        self.assertEqual(contexto.exception.estado_http, 404)
+        with self.assertRaises(ErrorAplicacion) as contexto:
+            self._crear(entrada(self.cliente_id, 999))
+        self.assertEqual(contexto.exception.estado_http, 404)
         with SessionLocal() as session:
             self.assertEqual(session.scalar(select(Reserva.id)), None)
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
 
     def test_fecha_anterior_a_hoy_da_400(self):
         with self.assertRaises(ErrorAplicacion) as contexto:
-            servicio.crear_reserva(
+            self._crear(
                 entrada(
                     self.cliente_id,
                     self.vehiculo_ids[0],
@@ -198,10 +242,10 @@ class PruebasServicioReservas(unittest.TestCase):
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
 
     def test_vehiculo_reservado_o_vendido_da_409(self):
-        servicio.crear_reserva(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
         for vehiculo_id in (self.vehiculo_ids[0], self.vehiculo_ids[3]):
             with self.assertRaises(ErrorAplicacion) as contexto:
-                servicio.crear_reserva(entrada(self.cliente_id, vehiculo_id))
+                self._crear(entrada(self.cliente_id, vehiculo_id))
             self.assertEqual(contexto.exception.estado_http, 409)
             self.assertEqual(contexto.exception.codigo, "VEHICLE_NOT_AVAILABLE")
         with SessionLocal() as session:
@@ -221,28 +265,28 @@ class PruebasServicioReservas(unittest.TestCase):
             date.today() + timedelta(days=1),
         )
         with self.assertRaises(ErrorAplicacion) as contexto:
-            servicio.crear_reserva(entrada(self.cliente_id, self.vehiculo_ids[0]))
+            self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
         self.assertEqual(contexto.exception.estado_http, 409)
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
 
     def test_cancelar_libera_vehiculo(self):
-        reserva = servicio.crear_reserva(entrada(self.cliente_id, self.vehiculo_ids[0]))
-        cancelada = servicio.cancelar_reserva(reserva["id"])
+        reserva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        cancelada = self._cancelar(reserva["id"])
         self.assertEqual(cancelada["estado"], "cancelada")
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
 
     def test_cancelar_dos_veces_da_409_y_no_existente_404(self):
-        reserva = servicio.crear_reserva(entrada(self.cliente_id, self.vehiculo_ids[0]))
-        servicio.cancelar_reserva(reserva["id"])
+        reserva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        self._cancelar(reserva["id"])
         with self.assertRaises(ErrorAplicacion) as contexto:
-            servicio.cancelar_reserva(reserva["id"])
+            self._cancelar(reserva["id"])
         self.assertEqual(contexto.exception.estado_http, 409)
         with self.assertRaises(ErrorAplicacion) as contexto:
-            servicio.cancelar_reserva(999)
+            self._cancelar(999)
         self.assertEqual(contexto.exception.estado_http, 404)
 
     def test_vencimiento_libera_vehiculo_y_es_idempotente(self):
-        reserva = servicio.crear_reserva(
+        reserva = self._crear(
             entrada(
                 self.cliente_id,
                 self.vehiculo_ids[0],
@@ -258,8 +302,8 @@ class PruebasServicioReservas(unittest.TestCase):
         self.assertEqual(servicio.procesar_vencimientos(limite_superado), 0)
 
     def test_vencimiento_no_toca_canceladas_ni_vehiculos_vendidos(self):
-        reserva = servicio.crear_reserva(entrada(self.cliente_id, self.vehiculo_ids[0]))
-        servicio.cancelar_reserva(reserva["id"])
+        reserva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        self._cancelar(reserva["id"])
         reserva_vendida_id = insertar_reserva(
             self.cliente_id,
             self.vehiculo_ids[3],
@@ -270,7 +314,7 @@ class PruebasServicioReservas(unittest.TestCase):
         self.assertEqual(self._estado_reserva(reserva_vendida_id), "vencida")
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[3]), "vendido")
 
-    def test_vencimiento_no_libera_si_queda_otra_reserva_activa(self):
+    def test_vencimiento_permite_reservar_de_nuevo_el_vehiculo(self):
         vehiculo_id = self.vehiculo_ids[1]
         with SessionLocal.begin() as session:
             session.get(Vehiculo, vehiculo_id).estado = "reservado"
@@ -279,13 +323,10 @@ class PruebasServicioReservas(unittest.TestCase):
             vehiculo_id,
             date.today() - timedelta(days=1),
         )
-        insertar_reserva(
-            self.cliente_id,
-            vehiculo_id,
-            date.today() + timedelta(days=1),
-        )
         self.assertEqual(servicio.procesar_vencimientos(date.today()), 1)
+        nueva = self._crear(entrada(self.cliente_id, vehiculo_id))
         self.assertEqual(self._estado_reserva(vencida_id), "vencida")
+        self.assertEqual(self._estado_reserva(nueva["id"]), "activa")
         self.assertEqual(self._estado_vehiculo(vehiculo_id), "reservado")
 
     def test_error_al_cancelar_revierte_vencimientos_de_la_operacion(self):
@@ -298,7 +339,7 @@ class PruebasServicioReservas(unittest.TestCase):
             date.today() - timedelta(days=1),
         )
         with self.assertRaises(ErrorAplicacion) as contexto:
-            servicio.cancelar_reserva(reserva_id)
+            self._cancelar(reserva_id)
         self.assertEqual(contexto.exception.estado_http, 409)
         self.assertEqual(self._estado_reserva(reserva_id), "activa")
         self.assertEqual(self._estado_vehiculo(vehiculo_id), "reservado")
@@ -307,11 +348,11 @@ class PruebasServicioReservas(unittest.TestCase):
         self.assertEqual(self._estado_vehiculo(vehiculo_id), "disponible")
 
     def test_listar_ordena_por_id_y_procesa_vencimientos(self):
-        primera = servicio.crear_reserva(entrada(self.cliente_id, self.vehiculo_ids[0]))
-        segunda = servicio.crear_reserva(entrada(self.cliente_id, self.vehiculo_ids[1]))
+        primera = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        segunda = self._crear(entrada(self.cliente_id, self.vehiculo_ids[1]))
         with SessionLocal.begin() as session:
             session.get(Reserva, primera["id"]).fecha_vencimiento = date.today() - timedelta(days=1)
-        lista = servicio.listar_reservas()
+        lista = servicio.listar_reservas(self.cliente_id)
         self.assertEqual(
             [reserva["id"] for reserva in lista],
             sorted((primera["id"], segunda["id"])),
@@ -321,9 +362,9 @@ class PruebasServicioReservas(unittest.TestCase):
         self.assertEqual(estados[segunda["id"]], "activa")
 
     def test_vehiculo_liberado_puede_reservarse_de_nuevo(self):
-        primera = servicio.crear_reserva(entrada(self.cliente_id, self.vehiculo_ids[0]))
-        servicio.cancelar_reserva(primera["id"])
-        nueva = servicio.crear_reserva(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        primera = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        self._cancelar(primera["id"])
+        nueva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
         self.assertNotEqual(nueva["id"], primera["id"])
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "reservado")
 
@@ -349,12 +390,17 @@ class PruebasReservasHTTP(unittest.TestCase):
             try:
                 with urlopen(cls.url + "/health", timeout=1) as respuesta:
                     if respuesta.status == 200:
-                        return
+                        break
             except (URLError, TimeoutError):
                 if cls.proceso.poll() is not None:
                     raise RuntimeError("El servidor de pruebas termino antes de iniciar")
                 time.sleep(0.1)
-        raise RuntimeError("El servidor de pruebas no inicio a tiempo")
+        else:
+            raise RuntimeError("El servidor de pruebas no inicio a tiempo")
+        cls.token_cliente = iniciar_sesion_cliente("1-9", "contrasena-demo-segura").access_token
+        cls.token_personal = emitir_sesion_personal_tras_mfa(
+            1, {"inventario:leer", "inventario:escribir"}
+        ).access_token
 
     @classmethod
     def detener_servidor(cls):
@@ -364,11 +410,15 @@ class PruebasReservasHTTP(unittest.TestCase):
 
     def solicitar(self, metodo, ruta, cuerpo=None):
         contenido = json.dumps(cuerpo).encode() if cuerpo is not None else None
+        token = self.token_personal if ruta.startswith("/vehiculos") else self.token_cliente
         solicitud = Request(
             self.url + ruta,
             data=contenido,
             method=metodo,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+            },
         )
         try:
             respuesta = urlopen(solicitud, timeout=5)
@@ -390,10 +440,9 @@ class PruebasReservasHTTP(unittest.TestCase):
         return next(v["id"] for v in self.vehiculos() if v["estado"] == estado)
 
     def cuerpo(self, **cambios):
-        status, clientes = self.solicitar("GET", "/clientes")
+        status, _clientes = self.solicitar("GET", "/clientes")
         self.assertEqual(status, 200)
         base = {
-            "cliente_id": clientes[0]["id"],
             "vehiculo_id": self.vehiculo_id("disponible"),
             "fecha_vencimiento": (date.today() + timedelta(days=5)).isoformat(),
             "monto_reserva": 450000,
@@ -449,8 +498,8 @@ class PruebasReservasHTTP(unittest.TestCase):
     def test_errores_de_negocio(self):
         self.assertError(
             self.solicitar("POST", "/reservas", self.cuerpo(cliente_id=999)),
-            404,
-            "RESOURCE_NOT_FOUND",
+            422,
+            "VALIDATION_ERROR",
         )
         self.assertError(
             self.solicitar("POST", "/reservas", self.cuerpo(vehiculo_id=999)),

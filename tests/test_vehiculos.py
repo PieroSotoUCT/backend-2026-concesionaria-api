@@ -1,19 +1,18 @@
 """Pruebas de vehiculos con fixtures ORM sobre SQLite temporal."""
 
 import json
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import time
 import unittest
+from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from tests.soporte_bd import entorno_base_temporal
-
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -22,6 +21,7 @@ import json
 from datetime import date, timedelta
 from app.db import SessionLocal
 from app.models import Cliente, Reserva, Sucursal, Vehiculo
+from app.services.autenticacion import emitir_sesion_personal_tras_mfa
 with SessionLocal.begin() as session:
     sucursales = [
         Sucursal(nombre='Centro', direccion='A', ciudad='Temuco',
@@ -53,8 +53,12 @@ with SessionLocal.begin() as session:
             fecha_vencimiento=date.today() + timedelta(days=7),
             monto_reserva=100, estado='activa'),
     ])
-    print(json.dumps({'sucursales': [s.id for s in sucursales],
-                      'vehiculos': [v.id for v in vehiculos]}))
+tokens = emitir_sesion_personal_tras_mfa(
+    1, {'inventario:leer', 'inventario:escribir'}
+)
+print(json.dumps({'sucursales': [s.id for s in sucursales],
+                  'vehiculos': [v.id for v in vehiculos],
+                  'token': tokens.access_token}))
 """
 
 
@@ -83,6 +87,7 @@ class PruebasVehiculosHTTP(unittest.TestCase):
         ids = json.loads(sembrado.stdout)
         cls.sucursal_1, cls.sucursal_2 = ids["sucursales"]
         cls.iniciales = ids["vehiculos"]
+        cls.token = ids["token"]
         with socket.socket() as conexion:
             conexion.bind(("127.0.0.1", 0))
             puerto = conexion.getsockname()[1]
@@ -127,7 +132,10 @@ class PruebasVehiculosHTTP(unittest.TestCase):
             self.url + ruta,
             data=contenido,
             method=metodo,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.token}",
+            },
         )
         try:
             respuesta = urlopen(solicitud, timeout=5)

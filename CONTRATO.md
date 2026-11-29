@@ -76,6 +76,33 @@ la base. Ese mismo entorno se pasa a Alembic, procesos de fixtures ORM y
 servidor HTTP; el contexto elimina la base al terminar. No se usa
 `limpiar_base()` sobre `concesionaria.db`.
 
+### Autenticacion y permisos
+
+Las revisiones `20261125_factores_totp`, `20261127_auth_sessions` y
+`20261128_reserva_activa_unica` forman una cadena lineal. La primera agrega
+TOTP, la segunda agrega el hash de clave del cliente, versiones de principal
+y familias de refresh, y la tercera agrega el índice parcial que impide dos
+reservas activas del mismo vehículo. El registro con credenciales y el inicio
+de sesion se exponen bajo `/auth`; los detalles HTTP, cookies y coordinacion
+para personal estan en
+[`docs/autenticacion-sesiones.md`](docs/autenticacion-sesiones.md).
+
+`/reservas` requiere un access JWT valido y opera solo con el ID del cliente
+autenticado. `cliente_id` no es un campo aceptado al crear la reserva; los
+listados se filtran por propietario y el acceso a una reserva ajena responde
+403. La ausencia o invalidez de identidad responde 401.
+La restricción persistida convierte una carrera entre dos creaciones en un
+conflicto 409: a lo más una transacción puede dejar una reserva activa.
+
+Las rutas de inventario requieren un principal personal validado con MFA:
+`GET /vehiculos` y `GET /vehiculos/{id}` requieren `inventario:leer`; las
+escrituras requieren `inventario:escribir`. Piero debe invocar
+`emitir_sesion_personal_tras_mfa(personal_id, permisos)` solo despues de
+verificar el segundo factor. La operacion de restablecimiento para clientes
+es `restablecer_contrasena_cliente(cliente_id, nueva_contrasena)` y solo debe
+invocarse despues de comprobar el mecanismo de recuperacion; invalida
+versiones de access y todas las sesiones refresh existentes.
+
 ## Rutas acordadas
 
 | Responsable | Metodo y ruta | Proposito |

@@ -2,8 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Path, Query, Response
+from fastapi import APIRouter, Body, Depends, Path, Query, Response
 
+from app.dependencies import require_permissions
 from app.schemas.error import ErrorRespuesta
 from app.schemas.vehiculo import (
     ConsultaVehiculos,
@@ -66,6 +67,7 @@ ERROR_422 = {
     "",
     status_code=201,
     response_model=VehiculoRespuesta,
+    dependencies=[Depends(require_permissions("inventario:escribir"))],
     summary="Crear un vehiculo",
     description="Registra un vehiculo disponible en una sucursal existente. "
     "El servidor asigna su ID y estado; ambos se rechazan en la entrada.",
@@ -85,6 +87,7 @@ def crear_vehiculo(entrada: VehiculoCrear) -> dict[str, object]:
 @router.get(
     "",
     response_model=VehiculosPaginados,
+    dependencies=[Depends(require_permissions("inventario:leer"))],
     summary="Listar vehiculos",
     description="Combina filtros, luego ordena y finalmente pagina. Los precios son "
     "inclusivos y precio_min no puede superar precio_max. Sin ordenar_por "
@@ -117,6 +120,7 @@ def listar_vehiculos(consulta: Annotated[ConsultaVehiculos, Query()]) -> dict[st
 @router.get(
     "/{id}",
     response_model=VehiculoRespuesta,
+    dependencies=[Depends(require_permissions("inventario:leer"))],
     summary="Consultar un vehiculo",
     description="Obtiene todos los datos del vehiculo identificado por un ID positivo.",
     responses={
@@ -137,6 +141,7 @@ def obtener_vehiculo(
 @router.patch(
     "/{id}",
     response_model=VehiculoRespuesta,
+    dependencies=[Depends(require_permissions("inventario:escribir"))],
     summary="Actualizar un vehiculo parcialmente",
     description="Modifica solo los campos enviados. Rechaza ID, null y cuerpos vacios. "
     "La nueva sucursal debe existir. El unico cambio manual de estado "
@@ -196,6 +201,7 @@ def actualizar_vehiculo(
 @router.delete(
     "/{id}",
     status_code=204,
+    dependencies=[Depends(require_permissions("inventario:escribir"))],
     summary="Eliminar un vehiculo sin historial",
     description="Elimina el vehiculo si ninguna reserva lo referencia, incluso cancelada "
     "o vencida. Devuelve 204 sin cuerpo y no reutiliza el ID eliminado.",

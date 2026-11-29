@@ -33,6 +33,7 @@ jobs:
       - name: Probar la imagen con PostgreSQL y verificar persistencia
         run: |
           export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          export CONCESIONARIA_JWT_SECRET="$(openssl rand -hex 32)"
           trap 'docker compose down --volumes' EXIT
           docker compose build api
           docker compose up -d --wait
