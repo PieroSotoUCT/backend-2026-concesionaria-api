@@ -4,6 +4,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -44,6 +46,83 @@ class Cliente(Base):
     direccion: Mapped[str] = mapped_column(String(200), nullable=False)
     contrasena_hash: Mapped[str | None] = mapped_column(String(256), nullable=True)
     reservas: Mapped[list["Reserva"]] = relationship(back_populates="cliente")
+    usuario: Mapped["Usuario | None"] = relationship(back_populates="cliente")
+
+
+class Usuario(Base):
+    """Cuenta de autenticacion independiente de los datos comerciales."""
+
+    __tablename__ = "usuarios"
+    __table_args__ = (
+        UniqueConstraint("correo", name="uq_usuarios_correo"),
+        UniqueConstraint("cliente_id", name="uq_usuarios_cliente_id"),
+        CheckConstraint(
+            "rol IN ('cliente', 'personal')",
+            name="ck_usuarios_rol",
+        ),
+        CheckConstraint(
+            "estado IN ('activo', 'inactivo')",
+            name="ck_usuarios_estado",
+        ),
+        CheckConstraint(
+            "intentos_fallidos >= 0",
+            name="ck_usuarios_intentos_fallidos",
+        ),
+        CheckConstraint(
+            "(rol = 'cliente' AND cliente_id IS NOT NULL) OR "
+            "(rol = 'personal' AND cliente_id IS NULL)",
+            name="ck_usuarios_rol_cliente",
+        ),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    cliente_id: Mapped[int | None] = mapped_column(
+        ForeignKey("clientes.id"),
+        nullable=True,
+    )
+
+    correo: Mapped[str] = mapped_column(String(254), nullable=False)
+
+    contrasena_hash: Mapped[str] = mapped_column(
+        String(256),
+        nullable=False,
+    )
+
+    rol: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+    )
+
+    estado: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="activo",
+        server_default="activo",
+    )
+
+    intentos_fallidos: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    bloqueado_hasta: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True,
+    )
+
+    creado_en: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    cliente: Mapped["Cliente | None"] = relationship(
+        back_populates="usuario",
+    )
 
 
 class AuthPrincipal(Base):
