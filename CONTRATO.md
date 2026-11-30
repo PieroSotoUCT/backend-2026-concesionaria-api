@@ -383,6 +383,7 @@ La API conserva 15 operaciones de negocio.
 | Clientes   | `GET /clientes/{id}`     | Consultar cliente.                  | Propietario o personal con `clientes:leer`. |
 | Reservas   | `POST /reservas/presenciales` | Reservar para una ficha comercial. | Personal, `reservas:escribir`. |
 | Reservas   | `POST /reservas`         | Reservar vehículo disponible.       | Cliente autenticado.                        |
+| Reservas | `GET /reservas/todas` | Listar todas las reservas. | Personal, `reservas:leer`. |
 | Reservas   | `GET /reservas`          | Listar reservas propias.            | Cliente autenticado.                        |
 | Reservas   | `GET /reservas/{id}`     | Consultar reserva propia.           | Cliente propietario.                        |
 | Reservas   | `PATCH /reservas/{id}`   | Cancelar reserva propia.            | Cliente propietario.                        |
@@ -530,13 +531,13 @@ El listado y el detalle del catálogo son públicos. Las escrituras requieren au
 
 Las operaciones online de reservas requieren un principal autenticado de tipo cliente.
 
-La excepcion es `POST /reservas/presenciales`: requiere personal con permiso `reservas:escribir` y recibe `cliente_id`, `vehiculo_id` y `monto_reserva`. La ficha comercial debe existir, pero no necesita cuenta de acceso. Usa el mismo servicio, minimo del 10 %, vigencia de siete dias y exclusividad por vehiculo que la reserva online. No permite al personal consultar ni cancelar reservas con las rutas exclusivas del cliente.
+La excepcion es `POST /reservas/presenciales`: requiere personal con permiso `reservas:escribir` y recibe `cliente_id`, `vehiculo_id` y `monto_reserva`. La ficha comercial debe existir, pero no necesita cuenta de acceso. Usa el mismo servicio, minimo del 10 %, vigencia de siete dias y exclusividad por vehiculo que la reserva online. No permite al personal consultar ni cancelar reservas con las rutas exclusivas del cliente. El listado general `GET /reservas/todas` requiere personal con `reservas:leer` y devuelve las reservas de todos los clientes, por ID ascendente, incluidas activas, canceladas y vencidas. Procesa vencimientos dentro de la misma transaccion.
 
 El identificador del cliente se obtiene de la identidad autenticada.
 
 No se acepta `cliente_id` en `POST /reservas`; solo el personal autorizado lo indica en `POST /reservas/presenciales`.
 
-Los listados se filtran por el cliente propietario.
+`GET /reservas` se filtra por el cliente propietario; `GET /reservas/todas` es exclusivo de personal autorizado.
 
 El acceso a una reserva ajena responde HTTP 403.
 
@@ -613,6 +614,7 @@ El rol de personal no implica acceso automático a todas las operaciones adminis
 | --------------------- | -------------------------------------- |
 | `clientes:leer`       | Consultar clientes.                    |
 | `clientes:escribir`   | Crear clientes.                        |
+| `reservas:leer` | Consultar el listado general de reservas. |
 | `reservas:escribir` | Registrar reservas presenciales. |
 | `sucursales:escribir` | Crear sucursales.                      |
 | `inventario:leer`     | Consultar vehículos.                   |

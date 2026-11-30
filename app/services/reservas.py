@@ -120,6 +120,12 @@ def listar_reservas(cliente_id: int) -> list[dict[str, object]]:
         return [_registro(reserva) for reserva in reservas]
 
 
+def listar_todas_reservas() -> list[dict[str, object]]:
+    with SessionLocal.begin() as session:
+        procesar_vencimientos_en_sesion(session)
+        return [_registro(reserva) for reserva in repositorio.listar(session)]
+
+
 def obtener_reserva(id: int, cliente_id: int) -> dict[str, object]:
     with SessionLocal.begin() as session:
         procesar_vencimientos_en_sesion(session)

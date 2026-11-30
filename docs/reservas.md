@@ -11,7 +11,8 @@ El contrato compartido esta en [CONTRATO.md](../CONTRATO.md).
 | --- | --- | --- |
 | `POST /reservas` | 201 | Cliente: crear una reserva propia |
 | `POST /reservas/presenciales` | 201 | Personal: reservar para una ficha comercial |
-| `GET /reservas` | 200 | Listar por ID ascendente |
+| `GET /reservas` | 200 | Cliente: listar sus reservas por ID ascendente |
+| `GET /reservas/todas` | 200 | Personal: listar todas las reservas |
 | `GET /reservas/{id}` | 200 | Consultar una reserva |
 | `PATCH /reservas/{id}` | 200 | Cancelar una reserva activa |
 
@@ -45,8 +46,24 @@ no permiten reservar dos veces un vehiculo entre canales.
 
 El nuevo permiso se entrega al completar un nuevo login de personal. Una
 sesion anterior conserva sus permisos hasta que se vuelva a iniciar sesion.
-La consulta y cancelacion existentes siguen siendo exclusivas del cliente
-propietario autenticado; esta ampliacion solo agrega el registro presencial.
+La consulta individual y cancelacion existentes siguen siendo exclusivas del
+cliente propietario autenticado. El personal consulta el listado general mediante
+`GET /reservas/todas` con permiso `reservas:leer`.
+
+
+### Consulta general del personal
+
+Tras iniciar sesion con contrasena y TOTP, usar el token de personal en Authorize
+y ejecutar `GET /reservas/todas`. Requiere `reservas:leer` y devuelve todos los
+clientes y ambos canales, con cliente_id, vehiculo_id, monto, fechas y estado.
+Incluye reservas activas, canceladas y vencidas, ordenadas por ID ascendente;
+si no hay reservas responde 200 y `[]`. Procesa vencimientos y libera los
+vehiculos correspondientes dentro de la misma transaccion.
+
+Un visitante recibe 401; clientes y personal sin el permiso reciben 403.
+`GET /reservas` conserva el filtro de propietario para clientes. El nuevo
+listado no concede facultades de consulta individual ni cancelacion al personal.
+Iniciar sesion de nuevo tras actualizar la API para recibir el permiso nuevo.
 
 Los pagos, tramites documentales, creditos y registro del cierre de una venta
 quedan fuera del alcance. El monto declarado no acredita un abono recibido.

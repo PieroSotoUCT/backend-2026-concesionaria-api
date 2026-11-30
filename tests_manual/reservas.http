@@ -193,3 +193,9 @@ Authorization: Bearer {{personalAccessToken}}
   "vehiculo_id": {{vehiculoId}},
   "monto_reserva": 1100000
 }
+
+### Personal: listar todas las reservas online y presenciales
+# Token de personal con reservas:leer, obtenido en un nuevo login.
+# Esperado: 200 (incluye todos los clientes y estados); cliente: 403; sin token: 401.
+GET {{baseUrl}}/reservas/todas
+Authorization: Bearer {{personalAccessToken}}

@@ -788,3 +788,12 @@ La API no procesa cobros, creditos, documentacion ni el cierre de la venta.
 El monto de reserva declarado no confirma dinero recibido. Se eligio este
 alcance para concentrar la entrega en inventario, autenticacion y reservas.
 Ver [el recorrido presencial](docs/reservas.md#reserva-presencial).
+
+### Consulta general de reservas
+
+El personal con `reservas:leer` usa `GET /reservas/todas` para consultar reservas
+online y presenciales de todos los clientes, incluidas canceladas y vencidas.
+El listado muestra IDs de cliente y vehiculo, monto, fechas y estado. El cliente
+conserva `GET /reservas` para ver solo sus propias reservas. Iniciar sesion de
+personal nuevamente despues de actualizar la API para recibir el permiso nuevo.
+Consultar no otorga permiso de cancelacion.

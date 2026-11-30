@@ -44,7 +44,7 @@ PERMISOS_SUCURSALES = frozenset(
     }
 )
 
-PERMISOS_RESERVAS = frozenset({"reservas:escribir"})
+PERMISOS_RESERVAS = frozenset({"reservas:leer", "reservas:escribir"})
 
 PERMISOS_PERSONAL = (
     PERMISOS_INVENTARIO | PERMISOS_CLIENTES | PERMISOS_SUCURSALES | PERMISOS_RESERVAS

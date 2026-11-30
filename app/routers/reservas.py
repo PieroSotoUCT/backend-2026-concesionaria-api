@@ -155,7 +155,7 @@ def crear_reserva_presencial(entrada: ReservaPresencialCrear) -> dict[str, objec
 @router.get(
     "",
     response_model=list[ReservaRespuesta],
-    summary="Listar reservas",
+    summary="Listar mis reservas",
     description="Devuelve solo las reservas del cliente autenticado, incluidas canceladas "
     "y vencidas, por ID ascendente. El procesamiento de vencimientos y la "
     "consulta comparten una transaccion.",
@@ -176,6 +176,27 @@ def listar_reservas(
             403, "INSUFFICIENT_PERMISSIONS", "Solo clientes pueden consultar reservas"
         )
     return servicio.listar_reservas(principal.id)
+
+
+@router.get(
+    "/todas",
+    response_model=list[ReservaRespuesta],
+    summary="Listar todas las reservas - personal",
+    description="Requiere personal con permiso reservas:leer. Devuelve las reservas "
+    "de todos los clientes, online y presenciales, incluidas activas, canceladas y "
+    "vencidas, por ID ascendente. Procesa los vencimientos en la misma transaccion.",
+    dependencies=[Depends(require_permissions("reservas:leer"))],
+    responses={
+        200: {
+            "description": "Todas las reservas (lista vacia si no hay ninguna)",
+            "content": {"application/json": {"example": [EJEMPLO_RESERVA]}},
+        },
+        401: ERROR_401,
+        403: ERROR_403,
+    },
+)
+def listar_todas_reservas() -> list[dict[str, object]]:
+    return servicio.listar_todas_reservas()
 
 
 @router.get(

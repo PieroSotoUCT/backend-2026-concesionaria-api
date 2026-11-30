@@ -723,3 +723,20 @@ vigencia, conflicto entre canales y proteccion de reservas ajenas. Ruff, formato
 y diff sin errores. La verificacion de CI y publicacion se acreditan en el PR.
 Piero actualizara la etiqueta de imagen en Kubero; este cambio no acredita ese
 despliegue.
+
+### Listado general de reservas para personal — Piero Soto — 30/11/2026
+
+Se agrega GET /reservas/todas, exclusivo de personal con reservas:leer. Muestra
+reservas online y presenciales de todos los clientes, por ID ascendente, con
+sus fechas, monto y estado. Incluye activas, canceladas y vencidas y procesa
+vencimientos en la misma transaccion. GET /reservas mantiene el filtro del
+cliente autenticado y se presenta como Listar mis reservas en Swagger. No se
+amplian permisos de cancelacion ni consulta individual. El personal debe iniciar
+sesion nuevamente para obtener el nuevo permiso. No requiere migraciones.
+
+Validacion local: 48 pruebas de reservas, OpenAPI y seguridad aprobadas; despues
+del ajuste para usar un token exclusivo de lectura se repitio y aprobo el caso
+HTTP de listado general. Se verifican 401/403, consulta de ambos canales, filtro
+del cliente, orden, estados, lista vacia, vencimientos y liberacion del vehiculo.
+Ruff, formato y diff aprobados. CI y publicacion se acreditan en el PR. Piero
+actualizara manualmente la imagen en Kubero; este cambio no acredita despliegue.
