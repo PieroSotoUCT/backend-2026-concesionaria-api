@@ -723,3 +723,36 @@ vigencia, conflicto entre canales y proteccion de reservas ajenas. Ruff, formato
 y diff sin errores. La verificacion de CI y publicacion se acreditan en el PR.
 Piero actualizara la etiqueta de imagen en Kubero; este cambio no acredita ese
 despliegue.
+
+### Listado general de reservas para personal — Piero Soto — 30/11/2026
+
+Se agrega GET /reservas/todas, exclusivo de personal con reservas:leer. Muestra
+reservas online y presenciales de todos los clientes, por ID ascendente, con
+sus fechas, monto y estado. Incluye activas, canceladas y vencidas y procesa
+vencimientos en la misma transaccion. GET /reservas mantiene el filtro del
+cliente autenticado y se presenta como Listar mis reservas en Swagger. No se
+amplian permisos de cancelacion ni consulta individual. El personal debe iniciar
+sesion nuevamente para obtener el nuevo permiso. No requiere migraciones.
+
+Validacion local: 48 pruebas de reservas, OpenAPI y seguridad aprobadas; despues
+del ajuste para usar un token exclusivo de lectura se repitio y aprobo el caso
+HTTP de listado general. Se verifican 401/403, consulta de ambos canales, filtro
+del cliente, orden, estados, lista vacia, vencimientos y liberacion del vehiculo.
+Ruff, formato y diff aprobados. CI y publicacion se acreditan en el PR. Piero
+actualizara manualmente la imagen en Kubero; este cambio no acredita despliegue.
+
+### Ajuste de montos minimos de reserva — Piero Soto — 30/11/2026
+
+A peticion de Piero, se sustituye el minimo porcentual por tramos para reservas
+nuevas: $500.000 para vehiculos de precio menor a $15.000.000 y $1.000.000 desde
+$15.000.000, incluido ese precio exacto. El porcentaje generaba montos excesivos
+en vehiculos de mayor valor. Se usa siempre el precio persistido y se aplica a
+ambos canales. Se permiten montos superiores; el importe declarado no acredita
+pago. Se mantienen vigencia y reservas anteriores sin migraciones. Se ajustaron
+OpenAPI, ejemplos, pruebas y documentacion. Las pruebas de frontera verifican
+$14.999.999, $15.000.000, $15.000.001 y un vehiculo de $50.000.000.
+
+La suite completa de CI detecto datos anteriores al minimo fijo en los recorridos
+HTTP de autenticacion y persistencia ORM. Se ajustaron sus montos a $500.000;
+los seis casos de ambos modulos aprobaron localmente. La regla de negocio no se
+relajo para admitir esos datos de prueba.

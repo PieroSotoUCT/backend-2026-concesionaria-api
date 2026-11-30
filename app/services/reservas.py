@@ -83,12 +83,12 @@ def crear_reserva(entrada: ReservaCrear, cliente_id: int) -> dict[str, object]:
                     "VEHICLE_NOT_AVAILABLE",
                     "Solo se puede reservar un vehiculo disponible y sin otra reserva activa",
                 )
-            minimo = (vehiculo.precio + 9) // 10
+            minimo = 500000 if vehiculo.precio < 15000000 else 1000000
             if entrada.monto_reserva < minimo:
                 raise ErrorAplicacion(
                     400,
                     "RESERVATION_AMOUNT_TOO_LOW",
-                    f"El monto de reserva debe ser al menos el 10 % del precio: {minimo} pesos",
+                    f"El monto de reserva debe ser al menos {minimo} pesos segun el precio del vehiculo",
                     [{"campo": "body.monto_reserva", "monto_minimo": str(minimo)}],
                 )
             reserva = Reserva(
@@ -118,6 +118,12 @@ def listar_reservas(cliente_id: int) -> list[dict[str, object]]:
         procesar_vencimientos_en_sesion(session)
         reservas = repositorio.listar_de_cliente(session, cliente_id)
         return [_registro(reserva) for reserva in reservas]
+
+
+def listar_todas_reservas() -> list[dict[str, object]]:
+    with SessionLocal.begin() as session:
+        procesar_vencimientos_en_sesion(session)
+        return [_registro(reserva) for reserva in repositorio.listar(session)]
 
 
 def obtener_reserva(id: int, cliente_id: int) -> dict[str, object]:

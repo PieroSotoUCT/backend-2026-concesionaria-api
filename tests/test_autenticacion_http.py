@@ -315,7 +315,7 @@ with SessionLocal.begin() as session:
             "/reservas",
             {
                 "vehiculo_id": 1,
-                "monto_reserva": 100000,
+                "monto_reserva": 500000,
                 "cliente_id": 999,
             },
             token=access,
@@ -327,7 +327,7 @@ with SessionLocal.begin() as session:
             "/reservas",
             {
                 "vehiculo_id": 1,
-                "monto_reserva": 100000,
+                "monto_reserva": 500000,
             },
             token=access,
         )
@@ -357,7 +357,7 @@ with SessionLocal.begin() as session:
             "/reservas",
             {
                 "vehiculo_id": 1,
-                "monto_reserva": 100000,
+                "monto_reserva": 500000,
             },
             token=otro_token,
         )

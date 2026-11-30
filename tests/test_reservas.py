@@ -157,6 +157,31 @@ class PruebasServicioReservas(unittest.TestCase):
     def _cancelar(self, reserva_id: int):
         return servicio.cancelar_reserva(reserva_id, self.cliente_id)
 
+    def test_listado_general_incluye_clientes_estados_y_procesa_vencimientos(self):
+        self.assertEqual(servicio.listar_todas_reservas(), [])
+        with SessionLocal.begin() as session:
+            otro = Cliente(
+                rut="2-7", nombre="Otro", correo="otro@example.com", telefono="1", direccion="A"
+            )
+            session.add(otro)
+            session.flush()
+            otro_id = otro.id
+        activa = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        cancelada = self._crear(entrada(otro_id, self.vehiculo_ids[1]), otro_id)
+        servicio.cancelar_reserva(cancelada["id"], otro_id)
+        vencida_id = insertar_reserva(
+            otro_id, self.vehiculo_ids[2], date.today() - timedelta(days=1)
+        )
+        todas = servicio.listar_todas_reservas()
+        self.assertEqual([r["id"] for r in todas], [activa["id"], cancelada["id"], vencida_id])
+        self.assertEqual([r["estado"] for r in todas], ["activa", "cancelada", "vencida"])
+        self.assertEqual({r["cliente_id"] for r in todas}, {self.cliente_id, otro_id})
+        self.assertEqual(self._estado_reserva(vencida_id), "vencida")
+        self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[2]), "disponible")
+        self.assertEqual(
+            [r["id"] for r in servicio.listar_reservas(self.cliente_id)], [activa["id"]]
+        )
+
     def test_crear_reserva_marca_vehiculo_reservado(self):
         reserva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
         self.assertEqual(reserva["estado"], "activa")
@@ -215,30 +240,42 @@ class PruebasServicioReservas(unittest.TestCase):
             self.assertEqual(session.scalar(select(Reserva.id)), None)
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
 
-    def test_monto_inferior_al_diez_por_ciento_da_400_sin_efectos(self):
+    def test_monto_inferior_al_tramo_da_400_sin_efectos(self):
         with self.assertRaises(ErrorAplicacion) as contexto:
             self._crear(
                 entrada(
                     self.cliente_id,
                     self.vehiculo_ids[0],
-                    monto_reserva=999999,
+                    monto_reserva=499999,
                 )
             )
         self.assertEqual(contexto.exception.estado_http, 400)
         self.assertEqual(contexto.exception.codigo, "RESERVATION_AMOUNT_TOO_LOW")
-        self.assertEqual(contexto.exception.detalles[0]["monto_minimo"], "1000000")
+        self.assertEqual(contexto.exception.detalles[0]["monto_minimo"], "500000")
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
         with SessionLocal() as session:
             self.assertIsNone(session.scalar(select(Reserva.id)))
 
-    def test_minimo_redondea_hacia_arriba_y_usa_precio_persistido(self):
-        with SessionLocal.begin() as session:
-            session.get(Vehiculo, self.vehiculo_ids[0]).precio = 10000001
-        with self.assertRaises(ErrorAplicacion) as contexto:
-            self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
-        self.assertEqual(contexto.exception.detalles[0]["monto_minimo"], "1000001")
-        reserva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0], monto_reserva=1000001))
-        self.assertEqual(reserva["monto_reserva"], 1000001)
+    def test_minimo_por_tramos_incluye_limite_y_vehiculos_premium(self):
+        for precio, minimo in (
+            (14999999, 500000),
+            (15000000, 1000000),
+            (15000001, 1000000),
+            (50000000, 1000000),
+        ):
+            with self.subTest(precio=precio, minimo=minimo):
+                with SessionLocal.begin() as session:
+                    session.get(Vehiculo, self.vehiculo_ids[0]).precio = precio
+                with self.assertRaises(ErrorAplicacion) as contexto:
+                    self._crear(
+                        entrada(self.cliente_id, self.vehiculo_ids[0], monto_reserva=minimo - 1)
+                    )
+                self.assertEqual(contexto.exception.detalles[0]["monto_minimo"], str(minimo))
+                reserva = self._crear(
+                    entrada(self.cliente_id, self.vehiculo_ids[0], monto_reserva=minimo)
+                )
+                self.assertEqual(reserva["monto_reserva"], minimo)
+                self._cancelar(reserva["id"])
 
     def test_monto_insuficiente_revierte_vencimientos_de_la_operacion(self):
         with SessionLocal.begin() as session:
@@ -416,7 +453,11 @@ class PruebasReservasHTTP(unittest.TestCase):
                 "clientes:leer",
                 "clientes:escribir",
                 "reservas:escribir",
+                "reservas:leer",
             },
+        ).access_token
+        cls.token_personal_solo_lectura = emitir_sesion_personal_tras_mfa(
+            personal_id, {"reservas:leer"}
         ).access_token
         cls.token_personal_sin_reservas = emitir_sesion_personal_tras_mfa(
             personal_id, {"clientes:escribir"}
@@ -529,7 +570,7 @@ class PruebasReservasHTTP(unittest.TestCase):
             "RESOURCE_NOT_FOUND",
         )
         self.assertError(
-            self.solicitar("POST", ruta, {**datos, "monto_reserva": 999999}),
+            self.solicitar("POST", ruta, {**datos, "monto_reserva": 499999}),
             400,
             "RESERVATION_AMOUNT_TOO_LOW",
         )
@@ -560,6 +601,62 @@ class PruebasReservasHTTP(unittest.TestCase):
             "INSUFFICIENT_PERMISSIONS",
         )
         servicio.cancelar_reserva(reserva["id"], cliente["id"])
+
+    def test_listado_general_exclusivo_personal_y_privacidad_cliente(self):
+        ruta = "/reservas/todas"
+        for token, estado, codigo in (
+            ("", 401, "AUTHENTICATION_REQUIRED"),
+            (self.token_cliente, 403, "INSUFFICIENT_PERMISSIONS"),
+            (self.token_personal_sin_reservas, 403, "INSUFFICIENT_PERMISSIONS"),
+        ):
+            with self.subTest(estado=estado, codigo=codigo):
+                self.assertError(self.solicitar("GET", ruta, token=token), estado, codigo)
+        # Una reserva online y una presencial para otra ficha quedan en el listado general.
+        status, online = self.solicitar("POST", "/reservas", self.cuerpo())
+        self.assertEqual(status, 201)
+        status, ficha = self.solicitar(
+            "POST",
+            "/clientes",
+            {
+                "rut": "90000003-5",
+                "nombre": "Otro presencial",
+                "correo": "otro.presencial@example.com",
+                "telefono": "911111111",
+                "direccion": "Centro",
+            },
+        )
+        self.assertEqual(status, 201)
+        status, presencial = self.solicitar(
+            "POST", "/reservas/presenciales", {**self.cuerpo(), "cliente_id": ficha["id"]}
+        )
+        self.assertEqual(status, 201)
+        status, todas = self.solicitar("GET", ruta, token=self.token_personal_solo_lectura)
+        self.assertEqual(status, 200)
+        ids = [r["id"] for r in todas]
+        self.assertEqual(ids, sorted(ids))
+        self.assertTrue({online["id"], presencial["id"]}.issubset(ids))
+        status, propias = self.solicitar("GET", "/reservas")
+        self.assertEqual(status, 200)
+        self.assertIn(online["id"], [r["id"] for r in propias])
+        self.assertNotIn(presencial["id"], [r["id"] for r in propias])
+        self.assertError(
+            self.solicitar("GET", "/reservas", token=self.token_personal),
+            403,
+            "INSUFFICIENT_PERMISSIONS",
+        )
+        # Leer el listado no otorga permisos para modificar reservas.
+        self.assertError(
+            self.solicitar(
+                "PATCH",
+                f"/reservas/{presencial['id']}",
+                {"estado": "cancelada"},
+                token=self.token_personal,
+            ),
+            403,
+            "INSUFFICIENT_PERMISSIONS",
+        )
+        servicio.cancelar_reserva(online["id"], online["cliente_id"])
+        servicio.cancelar_reserva(presencial["id"], presencial["cliente_id"])
 
     def test_flujo_completo_y_formato_de_errores(self):
         status, reservas = self.solicitar("GET", "/reservas")
@@ -619,7 +716,7 @@ class PruebasReservasHTTP(unittest.TestCase):
             self.solicitar(
                 "POST",
                 "/reservas",
-                self.cuerpo(monto_reserva=999999),
+                self.cuerpo(monto_reserva=499999),
             ),
             400,
             "RESERVATION_AMOUNT_TOO_LOW",

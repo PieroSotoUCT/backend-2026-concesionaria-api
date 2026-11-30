@@ -16,7 +16,7 @@ class ReservaCrear(BaseModel):
         json_schema_extra={
             "example": {
                 "vehiculo_id": 3,
-                "monto_reserva": 1250000,
+                "monto_reserva": 500000,
             }
         },
     )
@@ -25,7 +25,7 @@ class ReservaCrear(BaseModel):
     monto_reserva: int = Field(
         gt=0,
         strict=True,
-        description="Monto en pesos chilenos; minimo 10 % del precio actual, redondeado hacia arriba",
+        description="Monto en pesos chilenos; minimo 500000 si el precio es menor a 15000000, o 1000000 desde 15000000",
     )
 
 
@@ -34,9 +34,7 @@ class ReservaPresencialCrear(ReservaCrear):
 
     model_config = ConfigDict(
         extra="forbid",
-        json_schema_extra={
-            "example": {"cliente_id": 1, "vehiculo_id": 3, "monto_reserva": 1250000}
-        },
+        json_schema_extra={"example": {"cliente_id": 1, "vehiculo_id": 3, "monto_reserva": 500000}},
     )
 
     cliente_id: int = Field(gt=0, strict=True, description="ID de una ficha comercial existente")

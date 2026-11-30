@@ -146,6 +146,16 @@ class PruebasOpenAPI(unittest.TestCase):
         self.assertEqual(set(esquema["properties"]), set(esquema["required"]))
         self.assertFalse(esquema["additionalProperties"])
 
+    def test_listado_general_reservas_contrato_y_seguridad(self) -> None:
+        ruta = "/reservas/todas"
+        self.assertTrue(self._tiene_bearer(ruta, "get"))
+        self._comprobar_errores([(ruta, "get", [401, 403])])
+        esquema = self._operacion(ruta, "get")["responses"]["200"]["content"]["application/json"][
+            "schema"
+        ]
+        self.assertEqual(esquema["type"], "array")
+        self.assertEqual(esquema["items"]["$ref"], "#/components/schemas/ReservaRespuesta")
+
     def test_errores_autenticacion(self) -> None:
         self._comprobar_errores(
             [
