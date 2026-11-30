@@ -60,7 +60,7 @@ class PruebasORMIntegracion(unittest.TestCase):
                 marca="Toyota",
                 modelo="Yaris",
                 anio=2022,
-                precio=100,
+                precio=5000000,
                 kilometraje=0,
                 transmision="manual",
                 condicion="usado",
@@ -76,7 +76,7 @@ class PruebasORMIntegracion(unittest.TestCase):
         reserva = crear_reserva(
             ReservaCrear(
                 vehiculo_id=self.vehiculo_id,
-                monto_reserva=10,
+                monto_reserva=500000,
             ),
             self.cliente_id,
         )
@@ -92,7 +92,7 @@ class PruebasORMIntegracion(unittest.TestCase):
                 vehiculo_id=self.vehiculo_id,
                 fecha_reserva=date.today() - timedelta(days=2),
                 fecha_vencimiento=date.today() - timedelta(days=1),
-                monto_reserva=10,
+                monto_reserva=500000,
                 estado="activa",
             )
             session.add(reserva)
@@ -103,7 +103,7 @@ class PruebasORMIntegracion(unittest.TestCase):
             crear_reserva(
                 ReservaCrear(
                     vehiculo_id=self.vehiculo_id,
-                    monto_reserva=10,
+                    monto_reserva=500000,
                 ),
                 999,
             )
@@ -180,7 +180,7 @@ class PruebasORMIntegracion(unittest.TestCase):
     def test_persistencia_tras_reiniciar_proceso_sin_seeder(self):
         cuerpo = {
             "vehiculo_id": self.vehiculo_id,
-            "monto_reserva": 10,
+            "monto_reserva": 500000,
         }
         token = iniciar_sesion_cliente("ana@example.com", "contrasena-demo-segura").access_token
         primer_proceso, primera_url = self._iniciar_api()

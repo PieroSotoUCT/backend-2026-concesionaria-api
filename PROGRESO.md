@@ -751,3 +751,8 @@ ambos canales. Se permiten montos superiores; el importe declarado no acredita
 pago. Se mantienen vigencia y reservas anteriores sin migraciones. Se ajustaron
 OpenAPI, ejemplos, pruebas y documentacion. Las pruebas de frontera verifican
 $14.999.999, $15.000.000, $15.000.001 y un vehiculo de $50.000.000.
+
+La suite completa de CI detecto datos anteriores al minimo fijo en los recorridos
+HTTP de autenticacion y persistencia ORM. Se ajustaron sus montos a $500.000;
+los seis casos de ambos modulos aprobaron localmente. La regla de negocio no se
+relajo para admitir esos datos de prueba.
