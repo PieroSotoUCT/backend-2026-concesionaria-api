@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.documentacion import documentacion_swagger
 from app.errores import ErrorAplicacion, cuerpo_error
 from app.routers.autenticacion import router as router_autenticacion
 from app.routers.clientes import router as router_clientes
@@ -48,7 +49,8 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="API de concesionaria",
     description="Proyecto academico con persistencia SQLAlchemy y migraciones Alembic.",
-    version="0.1.0",
+    version="1.0.0",
+    docs_url=None,
     lifespan=lifespan,
 )
 
@@ -185,3 +187,8 @@ app.include_router(router_sucursales)
 )
 def consultar_salud() -> dict[str, str]:
     return {"estado": "ok"}
+
+
+@app.get("/docs", include_in_schema=False)
+def consultar_documentacion():
+    return documentacion_swagger(app.openapi_url)

@@ -94,11 +94,12 @@ def _entregar_sesion(
             samesite="lax",
         )
 
+        response.delete_cookie(COOKIE_CSRF, path="/auth", secure=secure, samesite="lax")
         response.set_cookie(
             COOKIE_CSRF,
             tokens.csrf_token,
             max_age=30 * 24 * 60 * 60,
-            path="/auth",
+            path="/",
             secure=secure,
             httponly=False,
             samesite="lax",
@@ -281,7 +282,7 @@ def cerrar_sesion(
 
     response.delete_cookie(
         COOKIE_CSRF,
-        path="/auth",
+        path="/",
         secure=secure,
         samesite="lax",
     )

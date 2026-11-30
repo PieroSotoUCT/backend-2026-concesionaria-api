@@ -772,3 +772,20 @@ prueba aprobadas, incluida recuperacion de personal y login con el mismo factor;
 49 comprobaciones adicionales de HTTP, TOTP, OpenAPI y rollback aprobadas. Ruff,
 formato y diff aprobados. CI y publicacion se acreditan en el PR. Piero actualizara
 la imagen en Kubero. La configuracion efectiva de SMTP real queda pendiente.
+
+### Cierre de Swagger y documentacion — Piero Soto — 30/11/2026
+
+Swagger habilita withCredentials y agrega el CSRF automaticamente a refresh y
+logout del mismo origen. La cookie CSRF usa / para ser legible desde /docs;
+refresh conserva HttpOnly y /auth. Se retira la cookie CSRF antigua al emitir
+sesion y se mantiene la validacion de CSRF en el backend. No requiere migracion.
+La API identifica su version como 1.0.0. Se actualiza el estado del README y se
+registra la observacion real del equipo en docs/retroalimentacion.md.
+
+Validacion local: 35 pruebas dirigidas aprobadas; tras agregar aserciones de rutas
+de cookies se repitieron tres casos de documentacion y ciclo de sesion, aprobados.
+El interceptor se ejecuta con Node real y verifica alcance, lectura de cookie y
+cuerpo null. Ruff, formato y diff aprobados. CI y publicacion se acreditan en el
+PR. El despliegue y ensayo de Swagger en Kubero siguen pendientes de actualizar
+la imagen. Se conserva el access de cinco horas; su adecuacion a la expiracion
+corta de la pauta queda explicita como decision pendiente.

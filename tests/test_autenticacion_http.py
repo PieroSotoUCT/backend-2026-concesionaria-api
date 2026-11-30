@@ -241,6 +241,9 @@ with SessionLocal.begin() as session:
                 json={"correo": "400@example.com", "contrasena": "contrasena-segura-123"},
             )
             self.assertEqual(respuesta.status_code, 200)
+            rutas_cookie = {cookie.name: cookie.path for cookie in http.cookies.jar}
+            self.assertEqual(rutas_cookie["csrf_token"], "/")
+            self.assertEqual(rutas_cookie["refresh_token"], "/auth")
             access_navegador = respuesta.json()["access_token"]
             csrf = http.cookies["csrf_token"]
             self.assertEqual(
