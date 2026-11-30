@@ -8,7 +8,7 @@ requestInterceptor: function(request) {
     const url = new URL(request.url, window.location.href);
     const privadas = ["/auth/refresh", "/auth/logout"];
     if (url.origin === window.location.origin &&
-        request.method.toUpperCase() === "POST" && privadas.includes(url.pathname)) {
+        (request.method || "GET").toUpperCase() === "POST" && privadas.includes(url.pathname)) {
         const cookie = document.cookie.split("; ").find(c => c.startsWith("csrf_token="));
         if (cookie) {
             request.headers = request.headers || {};

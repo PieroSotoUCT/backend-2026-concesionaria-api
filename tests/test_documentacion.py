@@ -35,6 +35,7 @@ for (const ruta of ['/auth/refresh','/auth/logout']) {
   assert.equal(resultado.body,'null');
 }
 for (const [url,method] of [
+ ['/openapi.json',undefined],
  ['https://otro.example.com/auth/refresh','POST'],['/vehiculos','POST'],['/auth/refresh','GET']
 ]) {
  const req={url,method,body:'original',headers:{}};
