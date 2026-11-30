@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
 from app.errores import ErrorAplicacion
-from app.models import AuthPrincipal, RefreshSession, Usuario
+from app.models import AuthPrincipal, FactorTotp, RefreshSession, Usuario
 from app.repositories import recuperacion as repositorio_recuperacion
 from app.repositories import usuarios as repositorio_usuarios
 from app.schemas.autenticacion import ClienteRegistrar
@@ -565,38 +565,51 @@ def restablecer_contrasena_cliente_en_sesion(
             "La cuenta del cliente no existe",
         )
 
-    estado = _obtener_principal_cliente(
-        session,
-        cliente_id,
+    restablecer_contrasena_usuario_en_sesion(session, usuario, nuevo_hash)
+
+
+def restablecer_contrasena_usuario_en_sesion(
+    session: Session,
+    usuario: Usuario,
+    nuevo_hash: str,
+) -> None:
+    """Cambia la clave de la cuenta bloqueada, sin eliminar su segundo factor."""
+    tipo = usuario.rol
+    principal_id = usuario.cliente_id if tipo == "cliente" else usuario.id
+    if tipo not in {"cliente", "personal"} or principal_id is None:
+        raise ValueError("La cuenta no tiene una identidad recuperable")
+
+    estado = session.scalar(
+        select(AuthPrincipal)
+        .where(AuthPrincipal.tipo == tipo, AuthPrincipal.principal_id == principal_id)
+        .with_for_update()
     )
-
     if estado is None:
-        estado = AuthPrincipal(
-            tipo="cliente",
-            principal_id=cliente_id,
-            token_version=1,
-        )
-        session.add(estado)
-
+        session.add(AuthPrincipal(tipo=tipo, principal_id=principal_id, token_version=1))
     else:
         estado.token_version += 1
 
     usuario.contrasena_hash = nuevo_hash
-
     _reiniciar_intentos(usuario)
     ahora = _ahora()
-
     session.execute(
         update(RefreshSession)
         .where(
-            RefreshSession.principal_type == "cliente",
-            RefreshSession.principal_id == cliente_id,
+            RefreshSession.principal_type == tipo,
+            RefreshSession.principal_id == principal_id,
             RefreshSession.revoked_at.is_(None),
         )
         .values(revoked_at=ahora)
         .execution_options(synchronize_session=False)
     )
-
+    if tipo == "personal":
+        # Revocar desafios anteriores conserva secreto, activacion y proteccion de reuso.
+        session.execute(
+            update(FactorTotp)
+            .where(FactorTotp.cuenta_id == usuario.id)
+            .values(desafio_hash=None, vence_en=0, version=FactorTotp.version + 1)
+            .execution_options(synchronize_session=False)
+        )
     repositorio_recuperacion.revocar_pendientes(session, usuario.id, ahora)
 
 

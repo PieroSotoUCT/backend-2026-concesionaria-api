@@ -802,3 +802,13 @@ Los minimos de reserva son $500.000 para vehiculos de precio menor a $15.000.000
 y $1.000.000 desde $15.000.000, incluido el limite. Se reemplaza el porcentaje
 para evitar montos excesivos en vehiculos caros; ambas rutas aplican la regla.
 Las reservas existentes conservan sus montos y fechas.
+
+### Recuperacion de contrasena para ambos perfiles
+
+`POST /auth/forgot-password` y `POST /auth/reset-password` admiten cuentas activas
+de clientes y personal. El JWT de recuperacion dura quince minutos y solo puede
+usarse una vez. El cambio invalida sesiones anteriores y otros tokens pendientes.
+En personal conserva el secreto de Google Authenticator y revoca desafios previos;
+el siguiente login requiere la nueva contrasena y TOTP, sin escanear otro QR.
+No permite recuperar un telefono perdido. El correo registrado debe ser accesible
+y SMTP estar configurado; no se cambian direcciones ni secretos del despliegue.

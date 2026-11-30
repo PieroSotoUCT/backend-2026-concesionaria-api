@@ -126,3 +126,12 @@ python -m unittest discover -s tests
 ```
 
 Las pruebas del personal realizan solicitudes HTTP contra Uvicorn y una base migrada. Solo fijan el reloj para evitar esperas. Comprueban contraseña, código, consumo del desafío, estado de cuenta, acceso al inventario, aislamiento de cuentas, límites y transporte del refresh. El escaneo físico de los tres teléfonos se confirma durante la preparación de las cuentas reales.
+
+## Contrasena olvidada
+
+El personal solicita `/auth/forgot-password` con su correo registrado y usa el JWT
+recibido en `/auth/reset-password`, igual que un cliente. Necesita acceso al correo
+y SMTP operativo. La nueva contrasena no elimina el factor TOTP: usar el telefono
+ya vinculado en el siguiente login, con un desafio nuevo. Las sesiones y desafios
+anteriores quedan invalidados. El QR y el ultimo codigo consumido se conservan.
+Este flujo no recupera un telefono perdido ni habilita cuentas inactivas.

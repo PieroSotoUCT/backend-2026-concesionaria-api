@@ -8,7 +8,7 @@ Responsable: Gabriel Rivas.
 
 ## 1. Objetivo
 
-Implementar un mecanismo seguro de recuperación de contraseña que permita a un cliente restablecer sus credenciales mediante un token temporal enviado a su correo electrónico.
+Implementar un mecanismo seguro de recuperación de contraseña que permita a clientes y personal restablecer sus credenciales mediante un token temporal enviado a su correo electrónico.
 
 La implementación debe proteger la identidad del usuario, evitar la reutilización de tokens, mantener la integridad de la base de datos e invalidar las sesiones anteriores después de un cambio de contraseña.
 
@@ -1270,3 +1270,25 @@ La implementación, las migraciones y las pruebas automatizadas constituyen la r
 ### Actualización de evidencia OpenAPI — 29/11/2026
 
 La validación local posterior al sexto commit incorpora 15 pruebas estáticas de contrato en `tests/test_openapi.py`, incluidas en el nivel unitario (51 anteriores + 15 de contrato). La suite completa registró 294 pruebas aprobadas en 84.060 segundos, sin fallos ni errores, con 92,43 % de cobertura (1703 sentencias, 1574 cubiertas y 129 sin cubrir). Se verificaron 23 operaciones (15 de negocio, 7 de autenticación y health), esquemas comunes de error, seguridad Bearer, respuestas 204 sin cuerpo, modelos de sesión y Retry-After. Ruff confirmó 101 archivos formateados. La medición anterior de 279 pruebas y 92,39 % se conserva como referencia histórica del sexto commit. Estos resultados son locales; no acreditan CI remoto ni despliegue.
+
+## Recuperacion de cuentas de personal
+
+Las mismas rutas publicas `/auth/forgot-password` y `/auth/reset-password` admiten
+cuentas activas de cliente y personal. La cuenta objetivo se determina mediante
+el JWT validado y el registro persistido, sin aceptar rol o ID objetivo desde el
+solicitante. Se conservan la respuesta generica, los limites, quince minutos de
+caducidad, el consumo unico y la politica de contrasena de doce caracteres.
+
+El cambio revoca access y refresh anteriores y otros permisos de recuperacion.
+Para personal identifica el principal mediante Usuario.id; para clientes usa
+Usuario.cliente_id. Esto evita revocar sesiones de otra identidad comercial.
+El personal conserva su rol, permisos de login y secreto TOTP, incluido el ultimo
+paso consumido. Los desafios de login o activacion anteriores se invalidan.
+Un factor pendiente puede prepararse otra vez; un factor activo no necesita otro
+QR y exige la nueva contrasena y un codigo vigente al iniciar sesion.
+
+Se recupera la contrasena, no la perdida del telefono ni el segundo factor.
+Perder el telefono requiere un procedimiento administrativo distinto. El correo
+debe estar bajo control de su titular y SMTP configurado para recibir mensajes
+reales. Las direcciones example.com solo son utiles con capturador de pruebas;
+esta ampliacion no cambia correos existentes ni configura SMTP en Kubero.
