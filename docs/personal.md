@@ -114,7 +114,7 @@ Se vuelven a comprobar contraseña, estado y rol para la cuenta objetivo, y el d
 
 En Authorize pega el access_token. Comprueba /auth/me y crea o modifica un vehículo. El catálogo sigue público. Los clientes conservan POST /auth/login y su flujo de reservas.
 
-El access token dura veinte minutos y la respuesta informa `expires_in: 1200`. Al desplegar una versión con esta duración, inicia sesión de nuevo: los tokens emitidos anteriormente conservan su vencimiento original.
+El access token dura cinco horas y la respuesta informa `expires_in: 18000`. Al desplegar una versión con esta duración, inicia sesión de nuevo: los tokens emitidos anteriormente conservan su vencimiento original.
 
 En un navegador con Origin autorizado, el refresh se entrega como cookie HttpOnly y conserva los controles CSRF, SameSite y Secure del proyecto. Cada respuesta del intercambio lleva Cache-Control: no-store. Evita proyectar contraseñas, desafíos o tokens. Prepara el login antes de la demostración o comparte únicamente los resultados que oculten esos valores.
 
