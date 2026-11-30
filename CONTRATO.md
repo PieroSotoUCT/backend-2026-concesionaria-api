@@ -857,3 +857,13 @@ Cualquier modificación de comportamiento debe acompañarse de la actualización
 POST /auth/personal/login comprueba correo y contraseña de una cuenta activa de personal y devuelve un desafío de 180 segundos. POST /auth/personal/totp/verificar recibe correo, contraseña actual, desafío y código de seis dígitos. Emite SesionRespuesta únicamente después de comprobar que el desafío pertenece a la cuenta y consumir el código. No recibe permisos ni un ID objetivo del cliente HTTP. Los errores y esquemas se publican en OpenAPI. La provisión administrativa y el QR se describen en [docs/personal.md](docs/personal.md).
 
 POST /auth/personal/totp/activar valida las credenciales de personal y devuelve image/png con X-TOTP-Desafio y X-TOTP-Vence-En. POST /auth/personal/totp/confirmar vuelve a validar las credenciales y consume el desafío de activación correspondiente con su primer código válido. Un factor activo conserva su secreto y rechaza nueva activación con 409. El registro público mantiene el rol cliente.
+
+### Recuperacion de contrasena para ambos perfiles
+
+`POST /auth/forgot-password` y `POST /auth/reset-password` admiten cuentas activas
+de clientes y personal. El JWT de recuperacion dura quince minutos y solo puede
+usarse una vez. El cambio invalida sesiones anteriores y otros tokens pendientes.
+En personal conserva el secreto de Google Authenticator y revoca desafios previos;
+el siguiente login requiere la nueva contrasena y TOTP, sin escanear otro QR.
+No permite recuperar un telefono perdido. El correo registrado debe ser accesible
+y SMTP estar configurado; no se cambian direcciones ni secretos del despliegue.

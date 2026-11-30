@@ -296,6 +296,8 @@ def cerrar_sesion(
     status_code=status.HTTP_200_OK,
     response_model=MensajeAutenticacionRespuesta,
     summary="Solicitar recuperacion de contrasena",
+    description="Para cuentas activas de clientes y personal. Envia instrucciones al correo "
+    "registrado y siempre responde de forma generica, exista o no una cuenta elegible.",
     responses={
         403: ERROR_403,
         422: ERROR_422,
@@ -346,6 +348,9 @@ def solicitar_recuperacion(
     status_code=status.HTTP_200_OK,
     response_model=MensajeAutenticacionRespuesta,
     summary="Restablecer contrasena mediante token de uso unico",
+    description="Admite clientes y personal. Cambia la contrasena e invalida sesiones "
+    "anteriores y otros tokens de recuperacion. Para personal conserva el segundo factor "
+    "TOTP y exige iniciar sesion nuevamente con contrasena y codigo.",
     responses={
         400: {
             "model": ErrorRespuesta,

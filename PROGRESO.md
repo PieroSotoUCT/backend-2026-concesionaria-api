@@ -756,3 +756,19 @@ La suite completa de CI detecto datos anteriores al minimo fijo en los recorrido
 HTTP de autenticacion y persistencia ORM. Se ajustaron sus montos a $500.000;
 los seis casos de ambos modulos aprobaron localmente. La regla de negocio no se
 relajo para admitir esos datos de prueba.
+
+### Recuperacion de contrasena para personal — Piero Soto — 30/11/2026
+
+Las rutas existentes de recuperacion admiten clientes y personal activos, con
+respuesta generica, limites y JWT de quince minutos y uso unico. El cambio de
+clave identifica el principal segun su tipo, revoca sesiones anteriores y otros
+tokens pendientes. El personal conserva rol, secreto TOTP y ultimo paso consumido,
+pero pierde los desafios anteriores; debe iniciar con nueva clave y codigo del
+telefono ya vinculado. No cambia correos, claves ni factores del despliegue, no
+requiere migracion y no sustituye un procedimiento de perdida del telefono.
+
+Validacion local: 26 pruebas de servicio aprobadas; cuatro E2E con SMTP real de
+prueba aprobadas, incluida recuperacion de personal y login con el mismo factor;
+49 comprobaciones adicionales de HTTP, TOTP, OpenAPI y rollback aprobadas. Ruff,
+formato y diff aprobados. CI y publicacion se acreditan en el PR. Piero actualizara
+la imagen en Kubero. La configuracion efectiva de SMTP real queda pendiente.

@@ -17,7 +17,7 @@ from app.security import (
 )
 from app.services.autenticacion import (
     _serializar_escritura,
-    restablecer_contrasena_cliente_en_sesion,
+    restablecer_contrasena_usuario_en_sesion,
 )
 from app.services.correo import (
     ErrorCorreo,
@@ -55,9 +55,9 @@ def _usuario_elegible(usuario: Usuario | None) -> bool:
     """Comprueba si una cuenta admite recuperacion publica."""
     return (
         usuario is not None
-        and usuario.rol == "cliente"
+        and usuario.rol in {"cliente", "personal"}
         and usuario.estado == "activo"
-        and usuario.cliente_id is not None
+        and (usuario.rol == "personal" or usuario.cliente_id is not None)
     )
 
 
@@ -188,9 +188,9 @@ def restablecer_contrasena(
         if not consumido:
             raise _token_invalido()
 
-        restablecer_contrasena_cliente_en_sesion(
+        restablecer_contrasena_usuario_en_sesion(
             session,
-            usuario.cliente_id,
+            usuario,
             nuevo_hash,
         )
 

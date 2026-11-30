@@ -7,6 +7,9 @@ import subprocess
 import sys
 import time
 import unittest
+
+import pyotp
+from cryptography.fernet import Fernet
 from urllib.error import URLError
 
 from tests.soporte_bd import PROJECT_ROOT, entorno_base_temporal
@@ -24,6 +27,7 @@ class PruebasRecuperacionE2E(unittest.TestCase):
 
         configuracion, self.buzon = self.enterContext(servidor_smtp(ruta.parent / "smtp"))
         self.entorno.update(configuracion)
+        self.entorno["CONCESIONARIA_TOTP_KEY"] = Fernet.generate_key().decode()
 
         subprocess.run(
             [sys.executable, "-m", "alembic", "upgrade", "head"],
@@ -266,6 +270,70 @@ class PruebasRecuperacionE2E(unittest.TestCase):
         estado, _, _ = self._usuario_actual(nueva_sesion["access_token"])
 
         self.assertEqual(estado, 200)
+
+    def test_personal_recupera_por_correo_y_conserva_login_totp(self):
+        self.CORREO = "personal@example.com"
+        # Preparacion administrativa en la BD aislada, sin sustituir HTTP ni SMTP.
+        script = f"""
+import json, pyotp
+from app.db import SessionLocal
+from app.models import FactorTotp
+from app.repositories.totp import cifrar_secreto
+from tests.soporte_personal import crear_personal_prueba
+cuenta = crear_personal_prueba(correo={self.CORREO!r})
+secreto = pyotp.random_base32()
+with SessionLocal.begin() as sesion:
+    sesion.add(FactorTotp(cuenta_id=cuenta, secreto_cifrado=cifrar_secreto(cuenta, secreto), ultimo_paso=0))
+print(json.dumps({{"secreto": secreto}}))
+"""
+        datos = json.loads(
+            subprocess.check_output(
+                [sys.executable, "-c", script],
+                cwd=PROJECT_ROOT,
+                env=self.entorno,
+                text=True,
+            )
+        )
+        anteriores = {"correo": self.CORREO, "contrasena": "ContrasenaPersonalPrueba2026!"}
+        estado, desafio_viejo, _ = solicitar(self.url, "POST", "/auth/personal/login", anteriores)
+        self.assertEqual(estado, 200)
+        token = self._obtener_token()
+        self.assertEqual(self._restablecer(token)[0], 200)
+        self.assertEqual(self._restablecer(token)[0], 400)
+        self.assertEqual(solicitar(self.url, "POST", "/auth/personal/login", anteriores)[0], 401)
+        nuevas = {"correo": self.CORREO, "contrasena": self.NUEVA_PASSWORD}
+        codigo = pyotp.TOTP(datos["secreto"]).now()
+        self.assertEqual(
+            solicitar(
+                self.url,
+                "POST",
+                "/auth/personal/totp/verificar",
+                {
+                    **nuevas,
+                    "desafio": desafio_viejo["desafio"],
+                    "codigo": codigo,
+                },
+            )[0],
+            401,
+        )
+        estado, desafio, _ = solicitar(self.url, "POST", "/auth/personal/login", nuevas)
+        self.assertEqual(estado, 200)
+        self.assertNotIn("access_token", desafio)
+        estado, sesion, _ = solicitar(
+            self.url,
+            "POST",
+            "/auth/personal/totp/verificar",
+            {
+                **nuevas,
+                "desafio": desafio["desafio"],
+                "codigo": pyotp.TOTP(datos["secreto"]).now(),
+            },
+        )
+        self.assertEqual(estado, 200)
+        estado, usuario, _ = self._usuario_actual(sesion["access_token"])
+        self.assertEqual(estado, 200)
+        self.assertEqual(usuario["rol"], "personal")
+        self.assertIsNone(usuario["cliente_id"])
 
     def test_respuesta_generica_y_limite_por_ip(self):
         self._registrar()

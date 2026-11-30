@@ -186,19 +186,92 @@ class PruebasServicioRecuperacion(unittest.TestCase):
         self.assertEqual(self.correo.mensajes, [])
         self.assertEqual(self._registros(), [])
 
-    def test_personal_no_admite_recuperacion_publica(self):
-        correo_personal = "personal@example.com"
+    def test_personal_activo_recupera_clave_y_revoca_solo_sus_sesiones(self):
+        from app.models import FactorTotp
+        from app.security import PERMISOS_PERSONAL
 
-        crear_personal_prueba(
-            correo=correo_personal,
-            fabrica_sesiones=self.sesiones,
-        )
+        correo = "personal@example.com"
+        personal_id = crear_personal_prueba(correo=correo)
+        tokens = autenticacion.emitir_sesion_personal_tras_mfa(personal_id, PERMISOS_PERSONAL)
+        with self.sesiones.begin() as session:
+            session.add(
+                FactorTotp(
+                    cuenta_id=personal_id,
+                    secreto_cifrado=b"factor-conservado",
+                    ultimo_paso=123,
+                    desafio_hash="a" * 64,
+                    vence_en=2000000000,
+                )
+            )
+        token = self._emitir_token(correo)
+        pendiente = self._emitir_token(correo)
+        recuperacion.restablecer_contrasena(token, self.PASSWORD_NUEVA)
+        usuario = self._usuario(correo)
+        self.assertEqual(usuario.rol, "personal")
+        self.assertIsNone(usuario.cliente_id)
+        self.assertTrue(verify_password(self.PASSWORD_NUEVA, usuario.contrasena_hash))
+        self.assertFalse(verify_password("ContrasenaPersonalPrueba2026!", usuario.contrasena_hash))
+        self._error_token(token)
+        self._error_token(pendiente)
+        with TestClient(app) as client:
+            self.assertEqual(
+                client.get(
+                    "/auth/me", headers={"Authorization": f"Bearer {tokens.access_token}"}
+                ).status_code,
+                401,
+            )
+            self.assertEqual(
+                client.get(
+                    "/auth/me", headers={"Authorization": f"Bearer {self.tokens.access_token}"}
+                ).status_code,
+                200,
+            )
+        with self.assertRaises(ErrorAplicacion):
+            autenticacion.rotar_refresh(tokens.refresh_token)
+        with self.sesiones() as session:
+            factor = session.get(FactorTotp, personal_id)
+            self.assertEqual(factor.secreto_cifrado, b"factor-conservado")
+            self.assertEqual(factor.ultimo_paso, 123)
+            self.assertIsNone(factor.desafio_hash)
+            self.assertEqual(factor.vence_en, 0)
 
-        self.assertEqual(
-            self._solicitar(correo_personal),
-            recuperacion.MENSAJE_SOLICITUD,
-        )
+    def test_fallo_recuperacion_personal_revierte_clave_sesiones_y_factor(self):
+        from app.models import FactorTotp
 
+        correo = "rollback.personal@example.com"
+        personal_id = crear_personal_prueba(correo=correo)
+        tokens = autenticacion.emitir_sesion_personal_tras_mfa(personal_id, set())
+        with self.sesiones.begin() as session:
+            session.add(
+                FactorTotp(
+                    cuenta_id=personal_id,
+                    secreto_cifrado=b"factor",
+                    ultimo_paso=123,
+                    desafio_hash="b" * 64,
+                    vence_en=2000000000,
+                )
+            )
+        token = self._emitir_token(correo)
+        anterior = self._usuario(correo).contrasena_hash
+        with patch.object(
+            autenticacion.repositorio_recuperacion,
+            "revocar_pendientes",
+            side_effect=RuntimeError("Fallo simulado"),
+        ):
+            with self.assertRaises(RuntimeError):
+                recuperacion.restablecer_contrasena(token, self.PASSWORD_NUEVA)
+        self.assertEqual(self._usuario(correo).contrasena_hash, anterior)
+        self.assertIsNone(self._registro_token(token).used_at)
+        with self.sesiones() as session:
+            factor = session.get(FactorTotp, personal_id)
+            self.assertEqual(factor.desafio_hash, "b" * 64)
+            self.assertEqual(factor.ultimo_paso, 123)
+        self.assertTrue(autenticacion.rotar_refresh(tokens.refresh_token).access_token)
+
+    def test_personal_inactivo_no_recibe_recuperacion(self):
+        correo = "inactivo@example.com"
+        crear_personal_prueba(correo=correo, estado="inactivo")
+        self.assertEqual(self._solicitar(correo), recuperacion.MENSAJE_SOLICITUD)
         self.assertEqual(self.correo.mensajes, [])
         self.assertEqual(self._registros(), [])
 
