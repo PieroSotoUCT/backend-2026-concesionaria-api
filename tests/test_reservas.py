@@ -414,7 +414,12 @@ class PruebasReservasHTTP(unittest.TestCase):
                 "inventario:leer",
                 "inventario:escribir",
                 "clientes:leer",
+                "clientes:escribir",
+                "reservas:escribir",
             },
+        ).access_token
+        cls.token_personal_sin_reservas = emitir_sesion_personal_tras_mfa(
+            personal_id, {"clientes:escribir"}
         ).access_token
 
     @classmethod
@@ -423,13 +428,16 @@ class PruebasReservasHTTP(unittest.TestCase):
             cls.proceso.terminate()
             cls.proceso.wait(timeout=10)
 
-    def solicitar(self, metodo, ruta, cuerpo=None):
+    def solicitar(self, metodo, ruta, cuerpo=None, *, token=None):
         contenido = json.dumps(cuerpo).encode() if cuerpo is not None else None
-        requiere_personal = ruta.startswith("/vehiculos") or (
-            metodo == "GET" and ruta == "/clientes"
+        requiere_personal = (
+            ruta.startswith("/vehiculos")
+            or (ruta == "/clientes")
+            or (ruta == "/reservas/presenciales")
         )
 
-        token = self.token_personal if requiere_personal else self.token_cliente
+        if token is None:
+            token = self.token_personal if requiere_personal else self.token_cliente
         solicitud = Request(
             self.url + ruta,
             data=contenido,
@@ -473,6 +481,85 @@ class PruebasReservasHTTP(unittest.TestCase):
         self.assertEqual(set(cuerpo), {"error"})
         self.assertEqual(cuerpo["error"]["code"], codigo)
         self.assertIsInstance(cuerpo["error"]["details"], list)
+
+    def test_reserva_presencial_permisos_ficha_sin_cuenta_y_reglas(self):
+        status, cliente = self.solicitar(
+            "POST",
+            "/clientes",
+            {
+                "rut": "90000002-7",
+                "nombre": "Cliente presencial",
+                "correo": "presencial@example.com",
+                "telefono": "911111111",
+                "direccion": "Sucursal Centro",
+            },
+        )
+        self.assertEqual(status, 201)
+        with SessionLocal() as session:
+            from app.models import Usuario
+
+            self.assertIsNone(
+                session.scalar(select(Usuario).where(Usuario.cliente_id == cliente["id"]))
+            )
+        datos = {**self.cuerpo(), "cliente_id": cliente["id"]}
+        ruta = "/reservas/presenciales"
+        for token, estado, codigo in (
+            ("", 401, "AUTHENTICATION_REQUIRED"),
+            (self.token_cliente, 403, "INSUFFICIENT_PERMISSIONS"),
+            (self.token_personal_sin_reservas, 403, "INSUFFICIENT_PERMISSIONS"),
+        ):
+            with self.subTest(estado=estado, token_tipo=codigo):
+                self.assertError(self.solicitar("POST", ruta, datos, token=token), estado, codigo)
+        for campos in (
+            {"cliente_id": 0},
+            {"cliente_id": "1"},
+            {"fecha_vencimiento": "2099-01-01"},
+            {"estado": "activa"},
+        ):
+            with self.subTest(campos=campos):
+                self.assertError(
+                    self.solicitar("POST", ruta, {**datos, **campos}), 422, "VALIDATION_ERROR"
+                )
+        self.assertError(
+            self.solicitar("POST", ruta, {**datos, "cliente_id": 999999}), 404, "RESOURCE_NOT_FOUND"
+        )
+        self.assertError(
+            self.solicitar("POST", ruta, {**datos, "vehiculo_id": 999999}),
+            404,
+            "RESOURCE_NOT_FOUND",
+        )
+        self.assertError(
+            self.solicitar("POST", ruta, {**datos, "monto_reserva": 999999}),
+            400,
+            "RESERVATION_AMOUNT_TOO_LOW",
+        )
+        status, reserva = self.solicitar("POST", ruta, datos)
+        self.assertEqual(status, 201)
+        self.assertEqual(reserva["cliente_id"], cliente["id"])
+        self.assertEqual(
+            date.fromisoformat(reserva["fecha_vencimiento"]),
+            date.fromisoformat(reserva["fecha_reserva"]) + timedelta(days=7),
+        )
+        self.assertEqual(
+            next(v for v in self.vehiculos() if v["id"] == datos["vehiculo_id"])["estado"],
+            "reservado",
+        )
+        # La reserva presencial y la online comparten la exclusividad del vehiculo.
+        self.assertError(
+            self.solicitar(
+                "POST", "/reservas", {k: v for k, v in datos.items() if k != "cliente_id"}
+            ),
+            409,
+            "VEHICLE_NOT_AVAILABLE",
+        )
+        self.assertError(self.solicitar("POST", ruta, datos), 409, "VEHICLE_NOT_AVAILABLE")
+        # Otro cliente no adquiere acceso a la reserva por conocer su ID.
+        self.assertError(
+            self.solicitar("PATCH", f"/reservas/{reserva['id']}", {"estado": "cancelada"}),
+            403,
+            "INSUFFICIENT_PERMISSIONS",
+        )
+        servicio.cancelar_reserva(reserva["id"], cliente["id"])
 
     def test_flujo_completo_y_formato_de_errores(self):
         status, reservas = self.solicitar("GET", "/reservas")

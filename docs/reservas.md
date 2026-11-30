@@ -9,16 +9,48 @@ El contrato compartido esta en [CONTRATO.md](../CONTRATO.md).
 
 | Metodo y ruta | Exito | Funcion |
 | --- | --- | --- |
-| `POST /reservas` | 201 | Crear una reserva activa |
+| `POST /reservas` | 201 | Cliente: crear una reserva propia |
+| `POST /reservas/presenciales` | 201 | Personal: reservar para una ficha comercial |
 | `GET /reservas` | 200 | Listar por ID ascendente |
 | `GET /reservas/{id}` | 200 | Consultar una reserva |
 | `PATCH /reservas/{id}` | 200 | Cancelar una reserva activa |
 
-El cuerpo de creacion acepta unicamente `vehiculo_id` y `monto_reserva`.
+El cuerpo de creacion online acepta unicamente `vehiculo_id` y `monto_reserva`.
 El servidor obtiene `cliente_id` de la sesion autenticada y asigna `id`,
 `fecha_reserva`, `fecha_vencimiento` (fecha de reserva mas siete dias) y
 `estado=activa`. El DTO rechaza campos adicionales, valores nulos, IDs y
 montos no enteros o no positivos. Enviar fechas o cliente_id produce 422.
+
+
+### Reserva presencial
+
+El personal inicia sesion con contrasena y TOTP, coloca su access_token en
+Authorize, registra la ficha en `POST /clientes` y copia su `id`. Luego usa
+`POST /reservas/presenciales` con permiso `reservas:escribir`:
+
+```json
+{
+  "cliente_id": 1,
+  "vehiculo_id": 1,
+  "monto_reserva": 1000000
+}
+```
+
+El ejemplo supone un vehiculo disponible de 10000000 pesos. Se deben usar los
+IDs reales devueltos por la API. La ficha puede existir sin cuenta de acceso;
+no se crean credenciales ni se permite iniciar sesion por conocer su ID.
+Un cliente no puede usar esta ruta ni enviar cliente_id en la ruta online.
+Ambas rutas usan el mismo servicio y la misma restriccion de reserva activa;
+no permiten reservar dos veces un vehiculo entre canales.
+
+El nuevo permiso se entrega al completar un nuevo login de personal. Una
+sesion anterior conserva sus permisos hasta que se vuelva a iniciar sesion.
+La consulta y cancelacion existentes siguen siendo exclusivas del cliente
+propietario autenticado; esta ampliacion solo agrega el registro presencial.
+
+Los pagos, tramites documentales, creditos y registro del cierre de una venta
+quedan fuera del alcance. El monto declarado no acredita un abono recibido.
+El estado vendido sigue siendo una actualizacion de inventario por personal.
 
 El monto debe alcanzar al menos el 10 % del precio persistido del vehiculo,
 redondeado hacia arriba al peso entero. Por ejemplo, un precio de 10000001

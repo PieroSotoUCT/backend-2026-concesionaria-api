@@ -5,12 +5,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, Path
 
-from app.dependencies import get_current_principal
+from app.dependencies import get_current_principal, require_permissions
 from app.errores import ErrorAplicacion
 from app.schemas.error import ErrorRespuesta
 from app.schemas.reserva import (
     ReservaActualizar,
     ReservaCrear,
+    ReservaPresencialCrear,
     ReservaRespuesta,
 )
 from app.security import Principal
@@ -112,6 +113,43 @@ def crear_reserva(
             403, "INSUFFICIENT_PERMISSIONS", "Solo clientes pueden crear reservas"
         )
     return servicio.crear_reserva(entrada, principal.id)
+
+
+@router.post(
+    "/presenciales",
+    status_code=201,
+    response_model=ReservaRespuesta,
+    summary="Registrar una reserva presencial para un cliente",
+    description="Requiere personal con permiso reservas:escribir. Indica el cliente_id de "
+    "una ficha comercial existente, aunque no tenga cuenta para iniciar sesion. "
+    "Aplica las mismas reglas de disponibilidad, minimo del 10 % y vigencia de siete dias "
+    "que la reserva online. El monto declarado no acredita un pago ni realiza un cobro.",
+    dependencies=[Depends(require_permissions("reservas:escribir"))],
+    responses={
+        201: {
+            "description": "Reserva creada",
+            "content": {"application/json": {"example": EJEMPLO_RESERVA}},
+        },
+        401: ERROR_401,
+        403: ERROR_403,
+        400: _error(
+            "El monto no alcanza el minimo del 10 % del precio",
+            "RESERVATION_AMOUNT_TOO_LOW",
+            "El monto de reserva debe ser al menos el 10 % del precio: 1250000 pesos",
+            [{"campo": "body.monto_reserva", "monto_minimo": "1250000"}],
+        ),
+        404: ERROR_404,
+        409: _error(
+            "El vehiculo esta reservado, vendido o ya tiene una reserva activa",
+            "VEHICLE_NOT_AVAILABLE",
+            "Solo se puede reservar un vehiculo disponible y sin otra reserva activa",
+        ),
+        422: ERROR_422,
+    },
+)
+def crear_reserva_presencial(entrada: ReservaPresencialCrear) -> dict[str, object]:
+    datos = ReservaCrear(vehiculo_id=entrada.vehiculo_id, monto_reserva=entrada.monto_reserva)
+    return servicio.crear_reserva(datos, entrada.cliente_id)
 
 
 @router.get(
