@@ -136,6 +136,16 @@ class PruebasOpenAPI(unittest.TestCase):
         respuesta = self.openapi["components"]["schemas"]["ReservaRespuesta"]
         self.assertIn("fecha_vencimiento", respuesta["properties"])
 
+    def test_reserva_presencial_contrato_y_seguridad(self) -> None:
+        ruta = "/reservas/presenciales"
+        self.assertTrue(self._tiene_bearer(ruta, "post"))
+        self._comprobar_errores([(ruta, "post", [400, 401, 403, 404, 409, 422])])
+        self._comprobar_modelo(ruta, "post", 201, "ReservaRespuesta")
+        esquema = self.openapi["components"]["schemas"]["ReservaPresencialCrear"]
+        self.assertEqual(set(esquema["required"]), {"cliente_id", "vehiculo_id", "monto_reserva"})
+        self.assertEqual(set(esquema["properties"]), set(esquema["required"]))
+        self.assertFalse(esquema["additionalProperties"])
+
     def test_errores_autenticacion(self) -> None:
         self._comprobar_errores(
             [

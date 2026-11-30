@@ -179,3 +179,17 @@ POST {{baseUrl}}/auth/refresh
 Content-Type: application/json
 
 {"refresh_token":"{{refreshToken}}"}
+
+### Reserva presencial: usar token de PERSONAL con reservas:escribir
+# Iniciar sesion de personal nuevamente despues de actualizar la API.
+# Sustituir IDs por ficha comercial y vehiculo disponible reales.
+# Esperado: 201; cliente sin cuenta admitido. Con token de cliente: 403.
+POST {{baseUrl}}/reservas/presenciales
+Content-Type: application/json
+Authorization: Bearer {{personalAccessToken}}
+
+{
+  "cliente_id": 1,
+  "vehiculo_id": {{vehiculoId}},
+  "monto_reserva": 1100000
+}

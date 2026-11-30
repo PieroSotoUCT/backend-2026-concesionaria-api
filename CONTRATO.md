@@ -381,6 +381,7 @@ La API conserva 15 operaciones de negocio.
 | Clientes   | `POST /clientes`         | Crear cliente comercial.            | Personal, `clientes:escribir`.              |
 | Clientes   | `GET /clientes`          | Listar clientes.                    | Personal, `clientes:leer`.                  |
 | Clientes   | `GET /clientes/{id}`     | Consultar cliente.                  | Propietario o personal con `clientes:leer`. |
+| Reservas   | `POST /reservas/presenciales` | Reservar para una ficha comercial. | Personal, `reservas:escribir`. |
 | Reservas   | `POST /reservas`         | Reservar vehículo disponible.       | Cliente autenticado.                        |
 | Reservas   | `GET /reservas`          | Listar reservas propias.            | Cliente autenticado.                        |
 | Reservas   | `GET /reservas/{id}`     | Consultar reserva propia.           | Cliente propietario.                        |
@@ -527,11 +528,13 @@ El listado y el detalle del catálogo son públicos. Las escrituras requieren au
 
 ## 12. Reglas de reservas
 
-Las operaciones de reservas requieren un principal autenticado de tipo cliente.
+Las operaciones online de reservas requieren un principal autenticado de tipo cliente.
+
+La excepcion es `POST /reservas/presenciales`: requiere personal con permiso `reservas:escribir` y recibe `cliente_id`, `vehiculo_id` y `monto_reserva`. La ficha comercial debe existir, pero no necesita cuenta de acceso. Usa el mismo servicio, minimo del 10 %, vigencia de siete dias y exclusividad por vehiculo que la reserva online. No permite al personal consultar ni cancelar reservas con las rutas exclusivas del cliente.
 
 El identificador del cliente se obtiene de la identidad autenticada.
 
-No se acepta `cliente_id` como campo de creación proporcionado libremente por el solicitante.
+No se acepta `cliente_id` en `POST /reservas`; solo el personal autorizado lo indica en `POST /reservas/presenciales`.
 
 Los listados se filtran por el cliente propietario.
 
@@ -610,6 +613,7 @@ El rol de personal no implica acceso automático a todas las operaciones adminis
 | --------------------- | -------------------------------------- |
 | `clientes:leer`       | Consultar clientes.                    |
 | `clientes:escribir`   | Crear clientes.                        |
+| `reservas:escribir` | Registrar reservas presenciales. |
 | `sucursales:escribir` | Crear sucursales.                      |
 | `inventario:leer`     | Consultar vehículos.                   |
 | `inventario:escribir` | Crear, modificar o eliminar vehículos. |

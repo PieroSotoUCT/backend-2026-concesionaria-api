@@ -773,3 +773,18 @@ La validación local posterior al sexto commit incorpora 15 pruebas estáticas d
 La creación administrativa de cuentas y vinculación de los tres teléfonos se describe en [docs/personal.md](docs/personal.md). El personal usa POST /auth/personal/login y POST /auth/personal/totp/verificar. La sesión se emite después de comprobar contraseña y TOTP. Los clientes conservan POST /auth/login.
 
 La vinculación inicial también está disponible desde Swagger con POST /auth/personal/totp/activar (PNG y desafío en las cabeceras) y POST /auth/personal/totp/confirmar (primer código del teléfono). Las instrucciones para la URL institucional y el entorno local están en [docs/personal.md](docs/personal.md).
+
+### Reservas presenciales
+
+El personal puede registrar una ficha en `POST /clientes` y reservar un vehiculo
+para ella con `POST /reservas/presenciales`, enviando `cliente_id`, `vehiculo_id`
+y `monto_reserva`. No requiere que esa ficha tenga cuenta. La sesion de personal
+debe incluir `reservas:escribir`; despues de actualizar la API se debe iniciar
+sesion de nuevo para obtener ese permiso. Se conservan el minimo del 10 %, la
+vigencia de siete dias y una sola reserva activa por vehiculo entre ambos canales.
+El cliente online sigue reservando con `POST /reservas` para si mismo.
+
+La API no procesa cobros, creditos, documentacion ni el cierre de la venta.
+El monto de reserva declarado no confirma dinero recibido. Se eligio este
+alcance para concentrar la entrega en inventario, autenticacion y reservas.
+Ver [el recorrido presencial](docs/reservas.md#reserva-presencial).

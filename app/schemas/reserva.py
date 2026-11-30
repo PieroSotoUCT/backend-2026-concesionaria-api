@@ -29,6 +29,19 @@ class ReservaCrear(BaseModel):
     )
 
 
+class ReservaPresencialCrear(ReservaCrear):
+    """El personal identifica la ficha comercial que reserva en sucursal."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {"cliente_id": 1, "vehiculo_id": 3, "monto_reserva": 1250000}
+        },
+    )
+
+    cliente_id: int = Field(gt=0, strict=True, description="ID de una ficha comercial existente")
+
+
 class ReservaActualizar(BaseModel):
     """PATCH solo acepta cancelar: {"estado": "cancelada"}."""
 

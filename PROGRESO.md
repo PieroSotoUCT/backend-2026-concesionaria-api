@@ -704,3 +704,22 @@ Validación de esta ampliación: 11 pruebas HTTP y 16 pruebas de contrato OpenAP
 La rama feat/reglas-reservas calcula el vencimiento de cada reserva nueva a siete días de su creación y exige como mínimo el 10 % del precio persistido del vehículo, redondeado hacia arriba al peso entero. El cliente envía únicamente vehiculo_id y monto_reserva. El servidor obtiene cliente_id de la sesión y rechaza fechas y campos adicionales. Un monto insuficiente responde 400 RESERVATION_AMOUNT_TOO_LOW e informa el mínimo requerido. Registrar el monto no realiza un cobro. Las reservas existentes conservan sus condiciones; no se necesita una migración del esquema.
 
 Validación local: 43 pruebas dirigidas aprobadas. La suite completa ejecutó 312 casos: 309 aprobaron y tres E2E de correo fallaron al preparar certificados por OpenSSL ausente del PATH; los tres aprobaron al repetirlos con OpenSSL disponible. Después del ajuste final de ejemplos aprobaron las 17 pruebas OpenAPI. En PostgreSQL 17 aislado aprobaron mínimo, redondeo, rollback, siete días de vigencia, cancelación y concurrencia (una sola reserva activa). Ruff, formato y diff sin errores. Se actualizaron contrato, README, documentación de reservas y requests manuales. La publicación de esta rama y su despliegue en Kubero siguen pendientes.
+
+### Reservas presenciales — Piero Soto — 30/11/2026
+
+Se agrega POST /reservas/presenciales para personal con permiso reservas:escribir.
+Recibe cliente_id de una ficha comercial existente, vehiculo_id y monto_reserva;
+no requiere cuenta del cliente. Reutiliza el servicio de reservas y mantiene el
+minimo del 10 %, siete dias de vigencia y exclusividad por vehiculo entre canales.
+Los clientes siguen creando, consultando y cancelando solo sus propias reservas.
+No se incorporan cobros, creditos, tramites documentales ni registro de ventas.
+No cambia el esquema de datos ni requiere migracion. El personal debe iniciar
+sesion de nuevo para obtener el nuevo permiso.
+
+Validacion local: 39 pruebas de reservas y OpenAPI, mas seis de seguridad,
+aprobadas. Incluyen ficha sin cuenta, autorizacion de personal y rechazo de
+cliente, visitante y personal sin permiso; validacion de IDs y campos, minimo,
+vigencia, conflicto entre canales y proteccion de reservas ajenas. Ruff, formato
+y diff sin errores. La verificacion de CI y publicacion se acreditan en el PR.
+Piero actualizara la etiqueta de imagen en Kubero; este cambio no acredita ese
+despliegue.
