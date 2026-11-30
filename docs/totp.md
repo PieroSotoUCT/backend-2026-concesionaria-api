@@ -22,7 +22,7 @@ La Entrega III incorpora posteriormente la entidad Usuario, el registro público
 
 El servicio interno TOTP se conserva como componente independiente.
 
-La integración HTTP completa del inicio de sesión de personal permanece pendiente.
+La integración HTTP del personal se encuentra en POST /auth/personal/login y POST /auth/personal/totp/verificar. La preparación de las cuentas y los teléfonos está en [personal.md](personal.md).
 
 ## 2. Objetivo
 
@@ -225,7 +225,7 @@ Los errores utilizan `ErrorAplicacion` y el formato compartido del proyecto.
 
 Estos errores corresponden al contrato del servicio TOTP.
 
-Su exposición mediante endpoints específicos de login de personal depende de la integración HTTP pendiente.
+Las rutas de personal exponen los errores correspondientes y protegen los intercambios con Cache-Control: no-store. El desafío se comprueba contra el ID del usuario cuya contraseña y estado se vuelven a validar.
 
 ## 13. Configuración
 

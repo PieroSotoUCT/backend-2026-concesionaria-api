@@ -133,6 +133,10 @@ class PruebasOpenAPI(unittest.TestCase):
             [
                 ("/auth/registro", "post", [403, 409, 422]),
                 ("/auth/login", "post", [401, 403, 422]),
+                ("/auth/personal/login", "post", [401, 403, 409, 422, 503]),
+                ("/auth/personal/totp/verificar", "post", [401, 403, 409, 422, 429, 503]),
+                ("/auth/personal/totp/activar", "post", [401, 403, 409, 422, 503]),
+                ("/auth/personal/totp/confirmar", "post", [401, 403, 409, 422, 429, 503]),
                 ("/auth/me", "get", [401]),
                 ("/auth/refresh", "post", [401, 403, 422]),
                 ("/auth/logout", "post", [401, 403, 422]),
@@ -145,6 +149,9 @@ class PruebasOpenAPI(unittest.TestCase):
         operaciones = [
             ("/auth/registro", "post", 201, "RegistroClienteRespuesta"),
             ("/auth/login", "post", 200, "SesionRespuesta"),
+            ("/auth/personal/login", "post", 200, "DesafioPersonalRespuesta"),
+            ("/auth/personal/totp/verificar", "post", 200, "SesionRespuesta"),
+            ("/auth/personal/totp/confirmar", "post", 200, "MensajeAutenticacionRespuesta"),
             ("/auth/refresh", "post", 200, "SesionRespuesta"),
             ("/auth/me", "get", 200, "UsuarioActualRespuesta"),
             (
@@ -169,6 +176,12 @@ class PruebasOpenAPI(unittest.TestCase):
                     codigo,
                     modelo,
                 )
+
+    def test_qr_documenta_png_y_desafio_en_cabeceras(self) -> None:
+        respuesta = self._operacion("/auth/personal/totp/activar", "post")["responses"]["200"]
+        self.assertIn("image/png", respuesta["content"])
+        self.assertEqual(respuesta["headers"]["X-TOTP-Desafio"]["schema"]["type"], "string")
+        self.assertEqual(respuesta["headers"]["X-TOTP-Vence-En"]["schema"]["type"], "integer")
 
     def test_esquema_bearer(self) -> None:
         esquema = self.openapi["components"]["securitySchemes"]["HTTPBearer"]
@@ -205,6 +218,10 @@ class PruebasOpenAPI(unittest.TestCase):
             ("/sucursales/{id}", "get"),
             ("/auth/registro", "post"),
             ("/auth/login", "post"),
+            ("/auth/personal/login", "post"),
+            ("/auth/personal/totp/verificar", "post"),
+            ("/auth/personal/totp/activar", "post"),
+            ("/auth/personal/totp/confirmar", "post"),
             ("/auth/forgot-password", "post"),
             ("/auth/reset-password", "post"),
         ]

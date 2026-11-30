@@ -764,3 +764,9 @@ Consultar [la guía de recuperación](docs/recuperacion-contrasena.md).
 ### Actualización de evidencia OpenAPI — 29/11/2026
 
 La validación local posterior al sexto commit incorpora 15 pruebas estáticas de contrato en `tests/test_openapi.py`, incluidas en el nivel unitario (51 anteriores + 15 de contrato). La suite completa registró 294 pruebas aprobadas en 84.060 segundos, sin fallos ni errores, con 92,43 % de cobertura (1703 sentencias, 1574 cubiertas y 129 sin cubrir). Se verificaron 23 operaciones (15 de negocio, 7 de autenticación y health), esquemas comunes de error, seguridad Bearer, respuestas 204 sin cuerpo, modelos de sesión y Retry-After. Ruff confirmó 101 archivos formateados. La medición anterior de 279 pruebas y 92,39 % se conserva como referencia histórica del sexto commit. Estos resultados son locales; no acreditan CI remoto ni despliegue.
+
+## Cuentas del equipo y Google Authenticator
+
+La creación administrativa de cuentas y vinculación de los tres teléfonos se describe en [docs/personal.md](docs/personal.md). El personal usa POST /auth/personal/login y POST /auth/personal/totp/verificar. La sesión se emite después de comprobar contraseña y TOTP. Los clientes conservan POST /auth/login.
+
+La vinculación inicial también está disponible desde Swagger con POST /auth/personal/totp/activar (PNG y desafío en las cabeceras) y POST /auth/personal/totp/confirmar (primer código del teléfono). Las instrucciones para la URL institucional y el entorno local están en [docs/personal.md](docs/personal.md).

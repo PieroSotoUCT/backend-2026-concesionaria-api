@@ -167,3 +167,18 @@ class MensajeAutenticacionRespuesta(BaseModel):
     """Respuesta publica de una operacion de autenticacion."""
 
     mensaje: str
+
+
+class DesafioPersonalRespuesta(BaseModel):
+    """Desafio temporal que todavia no concede acceso al inventario."""
+
+    desafio: str = Field(repr=False)
+    vence_en: int
+    requiere_totp: Literal[True] = True
+
+
+class VerificacionPersonalSolicitud(CredencialesCliente):
+    """Verifica el codigo para la cuenta que vuelve a acreditar su contrasena."""
+
+    desafio: str = Field(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$", repr=False)
+    codigo: str = Field(pattern=r"^[0-9]{6}$", repr=False)
