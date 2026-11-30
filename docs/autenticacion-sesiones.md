@@ -259,7 +259,7 @@ Solicitar recuperación no debe provocar por sí mismo un bloqueo de inicio de s
 
 El access token utiliza JWT firmado mediante HS256.
 
-Tiene una vigencia de cinco minutos.
+Tiene una vigencia de veinte minutos. La respuesta de autenticación informa `expires_in: 1200`.
 
 Su emisor y audiencia son `concesionaria-api`.
 

@@ -16,7 +16,7 @@ from jwt.exceptions import InvalidTokenError
 from app.errores import ErrorAplicacion
 
 ALGORITMO_JWT = "HS256"
-DURACION_ACCESS = timedelta(minutes=5)
+DURACION_ACCESS = timedelta(minutes=20)
 DURACION_PASSWORD_RESET = timedelta(minutes=15)
 AUDIENCIA_PASSWORD_RESET = "concesionaria-password-reset"
 ITERACIONES_PASSWORD = 600_000
