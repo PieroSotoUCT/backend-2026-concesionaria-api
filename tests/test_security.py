@@ -52,7 +52,7 @@ class PruebasAccessJwt(unittest.TestCase):
         claims = validar_access_token(token)
         self.assertEqual(claims["sub"], "7")
         self.assertEqual(claims["purpose"], "access")
-        self.assertEqual(claims["exp"] - claims["iat"], 1200)
+        self.assertEqual(claims["exp"] - claims["iat"], 18000)
         self.assertGreater(expira, datetime.now(timezone.utc))
 
     def test_token_alterado_se_rechaza(self) -> None:

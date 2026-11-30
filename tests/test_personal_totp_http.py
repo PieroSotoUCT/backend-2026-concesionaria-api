@@ -146,7 +146,7 @@ with patch("app.services.totp.pyotp.random_base32", return_value={self.secreto!r
         self.assertEqual(solicitar(self.url, "POST", "/vehiculos", entrada)[0], 401)
         estado, tokens, _ = self.completar(desafio)
         self.assertEqual(estado, 200, tokens)
-        self.assertEqual(tokens["expires_in"], 1200)
+        self.assertEqual(tokens["expires_in"], 18000)
         token = tokens["access_token"]
         estado, usuario, _ = solicitar(self.url, "GET", "/auth/me", token=token)
         self.assertEqual(estado, 200)
