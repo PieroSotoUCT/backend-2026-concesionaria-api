@@ -32,7 +32,7 @@ from app.schemas.autenticacion import (
     UsuarioActualRespuesta,
 )
 from app.schemas.error import ErrorRespuesta
-from app.security import PERMISOS_PERSONAL, Principal, exigir_autenticacion
+from app.security import DURACION_ACCESS, PERMISOS_PERSONAL, Principal, exigir_autenticacion
 from app.services import autenticacion as servicio
 from app.services import rate_limit, recuperacion
 from app.services.totp import ServicioTotp
@@ -76,7 +76,7 @@ def _entregar_sesion(
     cuerpo: dict[str, object] = {
         "access_token": tokens.access_token,
         "token_type": "bearer",
-        "expires_in": 300,
+        "expires_in": int(DURACION_ACCESS.total_seconds()),
     }
 
     if origen is None:

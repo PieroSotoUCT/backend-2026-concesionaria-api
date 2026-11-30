@@ -347,7 +347,7 @@ También debe comprobarse el estado persistido del token.
 | -------------- | ---------------------- | ---------------------------- |
 | Propósito      | access                 | password_reset               |
 | Audiencia      | concesionaria-api      | concesionaria-password-reset |
-| Vigencia       | 5 minutos              | 15 minutos                   |
+| Vigencia       | 20 minutos             | 15 minutos                   |
 | Identidad      | Principal autenticado  | Usuario                      |
 | Uso            | Solicitudes protegidas | Restablecimiento             |
 | Consumo único  | No                     | Sí                           |
