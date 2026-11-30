@@ -45,7 +45,11 @@ def cliente_existe(session: Session, cliente_id: int) -> bool:
     return session.get(Cliente, cliente_id) is not None
 
 
-def obtener_vehiculo(session: Session, vehiculo_id: int) -> Vehiculo | None:
+def obtener_vehiculo(
+    session: Session, vehiculo_id: int, *, bloquear: bool = False
+) -> Vehiculo | None:
+    if bloquear:
+        return session.scalar(select(Vehiculo).where(Vehiculo.id == vehiculo_id).with_for_update())
     return session.get(Vehiculo, vehiculo_id)
 
 

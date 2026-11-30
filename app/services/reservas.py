@@ -1,6 +1,6 @@
 """Operaciones transaccionales del modulo de reservas."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,6 +13,8 @@ from app.repositories import reservas as repositorio
 from app.schemas.reserva import ReservaCrear
 
 initialize_database()
+
+VIGENCIA_RESERVA = timedelta(days=7)
 
 
 def _registro(reserva: Reserva) -> dict[str, object]:
@@ -69,16 +71,10 @@ def crear_reserva(entrada: ReservaCrear, cliente_id: int) -> dict[str, object]:
             procesar_vencimientos_en_sesion(session)
             if not repositorio.cliente_existe(session, cliente_id):
                 raise ErrorAplicacion(404, "RESOURCE_NOT_FOUND", "El cliente no existe")
-            vehiculo = repositorio.obtener_vehiculo(session, entrada.vehiculo_id)
+            vehiculo = repositorio.obtener_vehiculo(session, entrada.vehiculo_id, bloquear=True)
             if vehiculo is None:
                 raise ErrorAplicacion(404, "RESOURCE_NOT_FOUND", "El vehiculo no existe")
             hoy = date.today()
-            if entrada.fecha_vencimiento < hoy:
-                raise ErrorAplicacion(
-                    400,
-                    "INVALID_EXPIRATION_DATE",
-                    "La fecha de vencimiento no puede ser anterior a hoy",
-                )
             if vehiculo.estado != "disponible" or repositorio.tiene_reserva_activa(
                 session, vehiculo.id
             ):
@@ -87,11 +83,19 @@ def crear_reserva(entrada: ReservaCrear, cliente_id: int) -> dict[str, object]:
                     "VEHICLE_NOT_AVAILABLE",
                     "Solo se puede reservar un vehiculo disponible y sin otra reserva activa",
                 )
+            minimo = (vehiculo.precio + 9) // 10
+            if entrada.monto_reserva < minimo:
+                raise ErrorAplicacion(
+                    400,
+                    "RESERVATION_AMOUNT_TOO_LOW",
+                    f"El monto de reserva debe ser al menos el 10 % del precio: {minimo} pesos",
+                    [{"campo": "body.monto_reserva", "monto_minimo": str(minimo)}],
+                )
             reserva = Reserva(
                 cliente_id=cliente_id,
                 vehiculo_id=entrada.vehiculo_id,
                 fecha_reserva=hoy,
-                fecha_vencimiento=entrada.fecha_vencimiento,
+                fecha_vencimiento=hoy + VIGENCIA_RESERVA,
                 monto_reserva=entrada.monto_reserva,
                 estado=EstadoReserva.ACTIVA.value,
             )

@@ -545,6 +545,9 @@ Para crear una reserva:
 - El vehículo debe existir.
 - El vehículo debe estar disponible.
 - No debe existir otra reserva activa del mismo vehículo.
+- El monto debe alcanzar al menos el 10 % del precio actual del vehículo, redondeado hacia arriba al peso entero; si no, se responde 400 `RESERVATION_AMOUNT_TOO_LOW`.
+
+El cuerpo de creación acepta únicamente `vehiculo_id` y `monto_reserva`. El servidor asigna la fecha de reserva y calcula `fecha_vencimiento` sumando siete días. Enviar una fecha de vencimiento desde el cliente produce 422. Registrar el monto no realiza un cobro. Las reservas anteriores conservan sus condiciones originales.
 
 La restricción persistida de reserva activa única protege contra solicitudes concurrentes.
 
