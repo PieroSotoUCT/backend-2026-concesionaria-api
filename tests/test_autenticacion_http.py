@@ -8,7 +8,6 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
-from datetime import datetime, timedelta
 from http.cookies import SimpleCookie
 from pathlib import Path
 from threading import Barrier
@@ -316,9 +315,6 @@ with SessionLocal.begin() as session:
             "/reservas",
             {
                 "vehiculo_id": 1,
-                "fecha_vencimiento": (
-                    datetime.now().astimezone().date() + timedelta(days=2)
-                ).isoformat(),
                 "monto_reserva": 100000,
                 "cliente_id": 999,
             },
@@ -331,9 +327,6 @@ with SessionLocal.begin() as session:
             "/reservas",
             {
                 "vehiculo_id": 1,
-                "fecha_vencimiento": (
-                    datetime.now().astimezone().date() + timedelta(days=2)
-                ).isoformat(),
                 "monto_reserva": 100000,
             },
             token=access,
@@ -364,9 +357,6 @@ with SessionLocal.begin() as session:
             "/reservas",
             {
                 "vehiculo_id": 1,
-                "fecha_vencimiento": (
-                    datetime.now().astimezone().date() + timedelta(days=2)
-                ).isoformat(),
                 "monto_reserva": 100000,
             },
             token=otro_token,

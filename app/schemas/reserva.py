@@ -1,6 +1,6 @@
 """Datos de entrada y salida del modulo de reservas (Pydantic v2)."""
 
-from datetime import date, timedelta
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,24 +9,24 @@ from app.domain.reserva import EstadoReserva
 
 
 class ReservaCrear(BaseModel):
-    """El servidor obtiene cliente_id de identidad y asigna id, fecha y estado."""
+    """El servidor obtiene el cliente de la sesion y calcula las fechas."""
 
     model_config = ConfigDict(
         extra="forbid",
         json_schema_extra={
             "example": {
                 "vehiculo_id": 3,
-                "fecha_vencimiento": (date.today() + timedelta(days=7)).isoformat(),
-                "monto_reserva": 500000,
+                "monto_reserva": 1250000,
             }
         },
     )
 
     vehiculo_id: int = Field(gt=0, strict=True, description="ID de un vehiculo disponible")
-    fecha_vencimiento: date = Field(
-        description="Ultimo dia de la reserva (AAAA-MM-DD); no puede ser anterior a hoy"
+    monto_reserva: int = Field(
+        gt=0,
+        strict=True,
+        description="Monto en pesos chilenos; minimo 10 % del precio actual, redondeado hacia arriba",
     )
-    monto_reserva: int = Field(gt=0, strict=True, description="Monto en pesos chilenos")
 
 
 class ReservaActualizar(BaseModel):

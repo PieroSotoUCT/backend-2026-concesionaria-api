@@ -94,6 +94,7 @@ Esto permite que operaciones relacionadas se confirmen juntas o se reviertan com
 Por ejemplo:
 
 - Crear una reserva y actualizar el estado del vehículo.
+- Calcular su vigencia de siete días y exigir un monto mínimo del 10 % del precio del vehículo (redondeado al peso superior).
 - Procesar vencimientos y modificar la disponibilidad.
 - Registrar un cliente, su usuario y su sesión.
 - Restablecer una contraseña, consumir el token y revocar sesiones.

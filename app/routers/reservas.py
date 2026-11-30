@@ -25,7 +25,7 @@ EJEMPLO_RESERVA = {
     "vehiculo_id": 3,
     "fecha_reserva": HOY.isoformat(),
     "fecha_vencimiento": (HOY + timedelta(days=7)).isoformat(),
-    "monto_reserva": 500000,
+    "monto_reserva": 1250000,
     "estado": "activa",
 }
 
@@ -77,8 +77,9 @@ ERROR_403 = _error(
     description="Crea una reserva activa para un cliente y un vehiculo existentes. "
     "El vehiculo debe estar disponible y no tener otra reserva activa. "
     "Pasa a reservado en la misma transaccion que crea la reserva. El servidor "
-    "asigna id, fecha_reserva (hoy) y estado; se rechazan en la entrada. "
-    "fecha_vencimiento puede ser hoy, pero no anterior. Si falla una regla de "
+    "asigna id, fecha_reserva (hoy), fecha_vencimiento (hoy mas 7 dias) y estado; "
+    "se rechazan en la entrada. El monto minimo es el 10 % del precio actual "
+    "del vehiculo, redondeado al peso superior. El monto no implica un cobro. Si falla una regla de "
     "negocio, tambien se revierten los vencimientos procesados en esta operacion.",
     responses={
         201: {
@@ -88,9 +89,10 @@ ERROR_403 = _error(
         401: ERROR_401,
         403: ERROR_403,
         400: _error(
-            "La fecha de vencimiento es anterior a hoy",
-            "INVALID_EXPIRATION_DATE",
-            "La fecha de vencimiento no puede ser anterior a hoy",
+            "El monto no alcanza el minimo del 10 % del precio",
+            "RESERVATION_AMOUNT_TOO_LOW",
+            "El monto de reserva debe ser al menos el 10 % del precio: 1250000 pesos",
+            [{"campo": "body.monto_reserva", "monto_minimo": "1250000"}],
         ),
         404: ERROR_404,
         409: _error(

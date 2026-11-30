@@ -76,7 +76,6 @@ class PruebasORMIntegracion(unittest.TestCase):
         reserva = crear_reserva(
             ReservaCrear(
                 vehiculo_id=self.vehiculo_id,
-                fecha_vencimiento=date.today() + timedelta(days=1),
                 monto_reserva=10,
             ),
             self.cliente_id,
@@ -104,7 +103,6 @@ class PruebasORMIntegracion(unittest.TestCase):
             crear_reserva(
                 ReservaCrear(
                     vehiculo_id=self.vehiculo_id,
-                    fecha_vencimiento=date.today() + timedelta(days=1),
                     monto_reserva=10,
                 ),
                 999,
@@ -182,7 +180,6 @@ class PruebasORMIntegracion(unittest.TestCase):
     def test_persistencia_tras_reiniciar_proceso_sin_seeder(self):
         cuerpo = {
             "vehiculo_id": self.vehiculo_id,
-            "fecha_vencimiento": (date.today() + timedelta(days=1)).isoformat(),
             "monto_reserva": 10,
         }
         token = iniciar_sesion_cliente("ana@example.com", "contrasena-demo-segura").access_token

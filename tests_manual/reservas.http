@@ -3,7 +3,6 @@
 @baseUrl = http://127.0.0.1:8000
 @vehiculoId = 1
 @reservaId = 3
-@fechaVencimiento = {{$localDatetime "YYYY-MM-DD"}}
 @accessToken = {{login.response.body.access_token}}
 @refreshToken = {{login.response.body.refresh_token}}
 
@@ -29,7 +28,7 @@ POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
 {
-  "rut": "90000001-9",
+  "correo": "cliente.prueba@example.com",
   "contrasena": "contrasena-segura-123"
 }
 
@@ -42,16 +41,26 @@ GET {{baseUrl}}/health
 GET {{baseUrl}}/reservas
 Authorization: Bearer {{accessToken}}
 
-### Crear reserva con fecha de hoy
-# Esperado: 201; el servidor asigna id, fecha_reserva y estado activa
+### Monto inferior al minimo (ejecutar antes de reservar el vehiculo)
+# Esperado: 400 RESERVATION_AMOUNT_TOO_LOW; el vehiculo sigue disponible
 POST {{baseUrl}}/reservas
 Content-Type: application/json
 Authorization: Bearer {{accessToken}}
 
 {
   "vehiculo_id": {{vehiculoId}},
-  "fecha_vencimiento": "{{fechaVencimiento}}",
-  "monto_reserva": 500000
+  "monto_reserva": 1
+}
+
+### Crear reserva por siete dias
+# Esperado: 201; el servidor asigna id, ambas fechas y estado activa
+POST {{baseUrl}}/reservas
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "vehiculo_id": {{vehiculoId}},
+  "monto_reserva": 1100000
 }
 
 ### Consultar la reserva creada; actualiza @reservaId si el ID devuelto cambia
@@ -67,12 +76,11 @@ Authorization: Bearer {{accessToken}}
 
 {
   "vehiculo_id": {{vehiculoId}},
-  "fecha_vencimiento": "{{fechaVencimiento}}",
-  "monto_reserva": 500000
+  "monto_reserva": 1100000
 }
 
-### Fecha anterior a hoy
-# Esperado: 400 INVALID_EXPIRATION_DATE
+### Intentar fijar la fecha desde el cliente
+# Esperado: 422 VALIDATION_ERROR
 POST {{baseUrl}}/reservas
 Content-Type: application/json
 Authorization: Bearer {{accessToken}}
@@ -80,19 +88,19 @@ Authorization: Bearer {{accessToken}}
 {
   "vehiculo_id": 2,
   "fecha_vencimiento": "2000-01-01",
-  "monto_reserva": 500000
+  "monto_reserva": 1100000
 }
 
-### Cliente inexistente
-# Esperado: 404 RESOURCE_NOT_FOUND
+### Intentar reservar como otro cliente
+# Esperado: 422 VALIDATION_ERROR
 POST {{baseUrl}}/reservas
 Content-Type: application/json
 Authorization: Bearer {{accessToken}}
 
 {
   "vehiculo_id": 2,
-  "fecha_vencimiento": "{{fechaVencimiento}}",
-  "monto_reserva": 500000
+  "cliente_id": 999,
+  "monto_reserva": 1100000
 }
 
 ### Vehiculo inexistente
@@ -103,8 +111,7 @@ Authorization: Bearer {{accessToken}}
 
 {
   "vehiculo_id": 999999,
-  "fecha_vencimiento": "{{fechaVencimiento}}",
-  "monto_reserva": 500000
+  "monto_reserva": 1100000
 }
 
 ### Monto invalido y campo extra
@@ -115,7 +122,6 @@ Authorization: Bearer {{accessToken}}
 
 {
   "vehiculo_id": 2,
-  "fecha_vencimiento": "{{fechaVencimiento}}",
   "monto_reserva": 0,
   "estado": "activa"
 }
@@ -144,8 +150,7 @@ Authorization: Bearer {{accessToken}}
 
 {
   "vehiculo_id": {{vehiculoId}},
-  "fecha_vencimiento": "{{fechaVencimiento}}",
-  "monto_reserva": 500000
+  "monto_reserva": 1100000
 }
 
 ### Reserva inexistente

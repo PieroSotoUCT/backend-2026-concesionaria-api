@@ -113,8 +113,7 @@ def sembrar_servicio() -> tuple[int, list[int]]:
 def entrada(_cliente_id: int, vehiculo_id: int, **cambios: object) -> ReservaCrear:
     base = {
         "vehiculo_id": vehiculo_id,
-        "fecha_vencimiento": date.today() + timedelta(days=7),
-        "monto_reserva": 500000,
+        "monto_reserva": 1000000,
     }
     return ReservaCrear(**{**base, **cambios})
 
@@ -162,6 +161,7 @@ class PruebasServicioReservas(unittest.TestCase):
         reserva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
         self.assertEqual(reserva["estado"], "activa")
         self.assertEqual(reserva["fecha_reserva"], date.today())
+        self.assertEqual(reserva["fecha_vencimiento"], date.today() + timedelta(days=7))
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "reservado")
 
     def test_dos_reservas_simultaneas_solo_crean_una(self):
@@ -193,15 +193,16 @@ class PruebasServicioReservas(unittest.TestCase):
                 next(resultado["id"] for resultado in resultados if isinstance(resultado, dict)),
             )
 
-    def test_reservar_hoy_es_valido(self):
+    def test_monto_superior_al_minimo_es_valido(self):
         reserva = self._crear(
             entrada(
                 self.cliente_id,
                 self.vehiculo_ids[0],
-                fecha_vencimiento=date.today(),
+                monto_reserva=1500000,
             )
         )
         self.assertEqual(reserva["estado"], "activa")
+        self.assertEqual(reserva["monto_reserva"], 1500000)
 
     def test_cliente_o_vehiculo_inexistente_da_404_sin_efectos(self):
         with self.assertRaises(ErrorAplicacion) as contexto:
@@ -214,17 +215,41 @@ class PruebasServicioReservas(unittest.TestCase):
             self.assertEqual(session.scalar(select(Reserva.id)), None)
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
 
-    def test_fecha_anterior_a_hoy_da_400(self):
+    def test_monto_inferior_al_diez_por_ciento_da_400_sin_efectos(self):
         with self.assertRaises(ErrorAplicacion) as contexto:
             self._crear(
                 entrada(
                     self.cliente_id,
                     self.vehiculo_ids[0],
-                    fecha_vencimiento=date.today() - timedelta(days=1),
+                    monto_reserva=999999,
                 )
             )
         self.assertEqual(contexto.exception.estado_http, 400)
+        self.assertEqual(contexto.exception.codigo, "RESERVATION_AMOUNT_TOO_LOW")
+        self.assertEqual(contexto.exception.detalles[0]["monto_minimo"], "1000000")
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
+        with SessionLocal() as session:
+            self.assertIsNone(session.scalar(select(Reserva.id)))
+
+    def test_minimo_redondea_hacia_arriba_y_usa_precio_persistido(self):
+        with SessionLocal.begin() as session:
+            session.get(Vehiculo, self.vehiculo_ids[0]).precio = 10000001
+        with self.assertRaises(ErrorAplicacion) as contexto:
+            self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        self.assertEqual(contexto.exception.detalles[0]["monto_minimo"], "1000001")
+        reserva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0], monto_reserva=1000001))
+        self.assertEqual(reserva["monto_reserva"], 1000001)
+
+    def test_monto_insuficiente_revierte_vencimientos_de_la_operacion(self):
+        with SessionLocal.begin() as session:
+            session.get(Vehiculo, self.vehiculo_ids[1]).estado = "reservado"
+        vencida_id = insertar_reserva(
+            self.cliente_id, self.vehiculo_ids[1], date.today() - timedelta(days=1)
+        )
+        with self.assertRaises(ErrorAplicacion):
+            self._crear(entrada(self.cliente_id, self.vehiculo_ids[0], monto_reserva=1))
+        self.assertEqual(self._estado_reserva(vencida_id), "activa")
+        self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[1]), "reservado")
 
     def test_vehiculo_reservado_o_vendido_da_409(self):
         self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
@@ -271,16 +296,10 @@ class PruebasServicioReservas(unittest.TestCase):
         self.assertEqual(contexto.exception.estado_http, 404)
 
     def test_vencimiento_libera_vehiculo_y_es_idempotente(self):
-        reserva = self._crear(
-            entrada(
-                self.cliente_id,
-                self.vehiculo_ids[0],
-                fecha_vencimiento=date.today() + timedelta(days=2),
-            )
-        )
-        self.assertEqual(servicio.procesar_vencimientos(date.today() + timedelta(days=2)), 0)
+        reserva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
+        self.assertEqual(servicio.procesar_vencimientos(date.today() + timedelta(days=7)), 0)
         self.assertEqual(self._estado_reserva(reserva["id"]), "activa")
-        limite_superado = date.today() + timedelta(days=3)
+        limite_superado = date.today() + timedelta(days=8)
         self.assertEqual(servicio.procesar_vencimientos(limite_superado), 1)
         self.assertEqual(self._estado_reserva(reserva["id"]), "vencida")
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
@@ -444,8 +463,7 @@ class PruebasReservasHTTP(unittest.TestCase):
         self.assertEqual(status, 200)
         base = {
             "vehiculo_id": self.vehiculo_id("disponible"),
-            "fecha_vencimiento": (date.today() + timedelta(days=5)).isoformat(),
-            "monto_reserva": 450000,
+            "monto_reserva": 1000000,
         }
         return {**base, **cambios}
 
@@ -468,6 +486,10 @@ class PruebasReservasHTTP(unittest.TestCase):
         self.assertEqual(status, 201)
         self.assertEqual(creada["estado"], "activa")
         self.assertEqual(creada["fecha_reserva"], date.today().isoformat())
+        self.assertEqual(
+            creada["fecha_vencimiento"], (date.today() + timedelta(days=7)).isoformat()
+        )
+        self.assertEqual(creada["monto_reserva"], 1000000)
         self.assertEqual(
             self.solicitar("GET", f"/reservas/{creada['id']}")[1],
             creada,
@@ -506,15 +528,14 @@ class PruebasReservasHTTP(unittest.TestCase):
             404,
             "RESOURCE_NOT_FOUND",
         )
-        ayer = (date.today() - timedelta(days=1)).isoformat()
         self.assertError(
             self.solicitar(
                 "POST",
                 "/reservas",
-                self.cuerpo(fecha_vencimiento=ayer),
+                self.cuerpo(monto_reserva=999999),
             ),
             400,
-            "INVALID_EXPIRATION_DATE",
+            "RESERVATION_AMOUNT_TOO_LOW",
         )
         self.assertError(
             self.solicitar(
@@ -543,6 +564,8 @@ class PruebasReservasHTTP(unittest.TestCase):
             self.cuerpo(cliente_id=0),
             self.cuerpo(vehiculo_id="1"),
             self.cuerpo(fecha_vencimiento="manana"),
+            self.cuerpo(fecha_vencimiento=(date.today() + timedelta(days=100)).isoformat()),
+            self.cuerpo(precio=1),
             self.cuerpo(id=7),
             self.cuerpo(estado="activa"),
             self.cuerpo(fecha_reserva="2026-01-01"),

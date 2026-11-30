@@ -14,21 +14,26 @@ El contrato compartido esta en [CONTRATO.md](../CONTRATO.md).
 | `GET /reservas/{id}` | 200 | Consultar una reserva |
 | `PATCH /reservas/{id}` | 200 | Cancelar una reserva activa |
 
-El cuerpo de creacion acepta `cliente_id`, `vehiculo_id`,
-`fecha_vencimiento` y `monto_reserva`. El servidor asigna `id`,
-`fecha_reserva` y `estado=activa`. El DTO rechaza campos adicionales, valores
-nulos, IDs y montos no enteros o no positivos, y fechas que no sean validas.
-`fecha_vencimiento` puede ser hoy, pero no una fecha anterior; la fecha pasada
-es una regla de negocio 400, no una validacion de formato 422.
+El cuerpo de creacion acepta unicamente `vehiculo_id` y `monto_reserva`.
+El servidor obtiene `cliente_id` de la sesion autenticada y asigna `id`,
+`fecha_reserva`, `fecha_vencimiento` (fecha de reserva mas siete dias) y
+`estado=activa`. El DTO rechaza campos adicionales, valores nulos, IDs y
+montos no enteros o no positivos. Enviar fechas o cliente_id produce 422.
 
-Ejemplo de creacion; la fecha debe actualizarse al ejecutar:
+El monto debe alcanzar al menos el 10 % del precio persistido del vehiculo,
+redondeado hacia arriba al peso entero. Por ejemplo, un precio de 10000001
+requiere 1000001 pesos. Un monto inferior produce 400
+(`RESERVATION_AMOUNT_TOO_LOW`) e informa el minimo en el mensaje y en
+`details[].monto_minimo` como texto, conforme al esquema comun de errores.
+Se permiten montos superiores. Registrar el monto no realiza un cobro.
+Las reservas existentes conservan sus fechas y montos originales.
+
+Ejemplo para un vehiculo de 10000000 de pesos:
 
 ```json
 {
-  "cliente_id": 1,
   "vehiculo_id": 1,
-  "fecha_vencimiento": "<hoy o una fecha futura en AAAA-MM-DD>",
-  "monto_reserva": 500000
+  "monto_reserva": 1000000
 }
 ```
 
@@ -118,9 +123,9 @@ $env:CONCESIONARIA_DATOS_DEMO = "1"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-El archivo [reservas.http](../tests_manual/reservas.http) usa el cliente 1 y
-el vehiculo disponible 1 de esos datos demo. La fecha se genera en formato
-local `AAAA-MM-DD`; el ID de la reserva debe copiarse de la respuesta POST si
+El archivo [reservas.http](../tests_manual/reservas.http) usa el cliente registrado y
+el vehiculo disponible 1 de esos datos demo. Las fechas las calcula el servidor;
+el ID de la reserva debe copiarse de la respuesta POST si
 no es el indicado en el archivo. Detener la API antes de eliminar
 `reservas-manual.db`. No usar este procedimiento sobre una base con datos que
 se quieran conservar.

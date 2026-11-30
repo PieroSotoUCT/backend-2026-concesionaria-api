@@ -128,6 +128,14 @@ class PruebasOpenAPI(unittest.TestCase):
             ]
         )
 
+    def test_creacion_reserva_solo_acepta_vehiculo_y_monto(self) -> None:
+        esquema = self.openapi["components"]["schemas"]["ReservaCrear"]
+        self.assertEqual(set(esquema["properties"]), {"vehiculo_id", "monto_reserva"})
+        self.assertEqual(set(esquema["required"]), {"vehiculo_id", "monto_reserva"})
+        self.assertFalse(esquema["additionalProperties"])
+        respuesta = self.openapi["components"]["schemas"]["ReservaRespuesta"]
+        self.assertIn("fecha_vencimiento", respuesta["properties"])
+
     def test_errores_autenticacion(self) -> None:
         self._comprobar_errores(
             [
