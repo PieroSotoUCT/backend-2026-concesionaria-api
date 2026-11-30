@@ -421,3 +421,69 @@ def completar_login_personal(
     ServicioTotp().verificar_desafio(entrada.desafio, entrada.codigo, cuenta_id=cuenta_id)
     tokens = servicio.emitir_sesion_personal_tras_mfa(cuenta_id, PERMISOS_PERSONAL)
     return _entregar_sesion(request, response, tokens)
+
+
+@router.post(
+    "/personal/totp/activar",
+    response_class=Response,
+    summary="Obtener el QR para vincular el telefono del personal",
+    responses={
+        200: {
+            "description": "Escanea el QR y copia X-TOTP-Desafio para confirmar la activacion.",
+            "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}},
+            "headers": {
+                "X-TOTP-Desafio": {
+                    "description": "Desafio de activacion de uso unico.",
+                    "schema": {"type": "string"},
+                },
+                "X-TOTP-Vence-En": {
+                    "description": "Vencimiento de la activacion en segundos Unix.",
+                    "schema": {"type": "integer"},
+                },
+            },
+        },
+        401: ERROR_401,
+        403: ERROR_403,
+        409: {"model": ErrorRespuesta, "description": "Factor activo o activacion pendiente"},
+        422: ERROR_422,
+        503: {"model": ErrorRespuesta, "description": "Segundo factor no disponible"},
+    },
+)
+def preparar_telefono_personal(entrada: CredencialesCliente, request: Request) -> Response:
+    _validar_origen(request)
+    cuenta_id = servicio.autenticar_personal(str(entrada.correo), entrada.contrasena)
+    activacion = ServicioTotp().preparar_activacion(cuenta_id, etiqueta=str(entrada.correo))
+    return Response(
+        content=activacion.qr_png,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "no-store",
+            "X-TOTP-Desafio": activacion.desafio.token,
+            "X-TOTP-Vence-En": str(activacion.desafio.vence_en),
+        },
+    )
+
+
+@router.post(
+    "/personal/totp/confirmar",
+    response_model=MensajeAutenticacionRespuesta,
+    summary="Confirmar la vinculacion del telefono con su primer codigo",
+    responses={
+        401: ERROR_401,
+        403: ERROR_403,
+        409: {"model": ErrorRespuesta, "description": "Estado concurrente del segundo factor"},
+        422: ERROR_422,
+        429: {"model": ErrorRespuesta, "description": "Limite de intentos TOTP"},
+        503: {"model": ErrorRespuesta, "description": "Segundo factor no disponible"},
+    },
+)
+def confirmar_telefono_personal(
+    entrada: VerificacionPersonalSolicitud, request: Request, response: Response
+) -> MensajeAutenticacionRespuesta:
+    _validar_origen(request)
+    response.headers["Cache-Control"] = "no-store"
+    cuenta_id = servicio.autenticar_personal(str(entrada.correo), entrada.contrasena)
+    ServicioTotp().confirmar_activacion(cuenta_id, entrada.desafio, entrada.codigo)
+    return MensajeAutenticacionRespuesta(
+        mensaje="Telefono vinculado. Espera el siguiente codigo para iniciar sesion."
+    )

@@ -1,5 +1,6 @@
 """Recorridos HTTP reales de personal, TOTP, permisos y cookies."""
 
+import json
 import os
 import socket
 import subprocess
@@ -8,6 +9,7 @@ import time
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 import pyotp
 from cryptography.fernet import Fernet
@@ -26,7 +28,9 @@ class PruebasPersonalTotpHTTP(unittest.TestCase):
     def setUpClass(cls):
         recursos = ExitStack()
         cls.addClassCleanup(recursos.close)
-        cls.entorno, _ = recursos.enter_context(entorno_base_temporal())
+        cls.entorno, ruta = recursos.enter_context(entorno_base_temporal())
+        cls.reloj = ruta.with_suffix(".reloj")
+        cls.reloj.write_text(str(AHORA))
         cls.entorno["CONCESIONARIA_TOTP_KEY"] = Fernet.generate_key().decode()
         cls.entorno["CONCESIONARIA_CORS_ORIGINS"] = ORIGEN
         subprocess.run(
@@ -47,7 +51,8 @@ class PruebasPersonalTotpHTTP(unittest.TestCase):
 import uvicorn
 from app.routers import autenticacion
 from app.services.totp import ServicioTotp
-autenticacion.ServicioTotp = lambda: ServicioTotp(reloj=lambda: {AHORA})
+from pathlib import Path
+autenticacion.ServicioTotp = lambda: ServicioTotp(reloj=lambda: float(Path({str(cls.reloj)!r}).read_text()))
 uvicorn.run("app.main:app", host="127.0.0.1", port={puerto}, log_level="warning")
 """
         proceso = subprocess.Popen(
@@ -79,6 +84,7 @@ uvicorn.run("app.main:app", host="127.0.0.1", port={puerto}, log_level="warning"
         raise RuntimeError("La API de prueba no respondio")
 
     def setUp(self):
+        self.reloj.write_text(str(AHORA))
         type(self).numero += 1
         self.correo = f"personal{self.numero}@example.com"
         self.credenciales = {"correo": self.correo, "contrasena": PASSWORD}
@@ -299,3 +305,111 @@ crear_personal({otro!r}, {PASSWORD!r})
         )
         self.assertNotEqual(resultado.returncode, 0)
         self.assertEqual(self.completar(self.iniciar())[0], 200)
+
+    def test_vinculacion_http_completa_y_primer_login(self):
+        correo = f"vincular{self.numero}@example.com"
+        self.ejecutar(f"""
+from app.services.personal import crear_personal
+crear_personal({correo!r}, {PASSWORD!r})
+""")
+        datos = {"correo": correo, "contrasena": PASSWORD}
+        request = Request(
+            self.url + "/auth/personal/totp/activar",
+            data=json.dumps(datos).encode(),
+            headers={"Content-Type": "application/json", "Origin": ORIGEN},
+            method="POST",
+        )
+        with urlopen(request, timeout=10) as respuesta:
+            self.assertEqual(respuesta.status, 200)
+            self.assertEqual(respuesta.headers.get_content_type(), "image/png")
+            self.assertTrue(respuesta.read().startswith(b"\x89PNG"))
+            self.assertEqual(respuesta.headers.get("Cache-Control"), "no-store")
+            desafio = respuesta.headers["X-TOTP-Desafio"]
+            self.assertEqual(int(respuesta.headers["X-TOTP-Vence-En"]), AHORA + 600)
+            self.assertIn(
+                "x-totp-desafio", respuesta.headers["Access-Control-Expose-Headers"].lower()
+            )
+
+        self.assertEqual(solicitar(self.url, "POST", "/auth/personal/totp/activar", datos)[0], 409)
+        secreto = self.ejecutar(f"""
+from sqlalchemy import select
+from app.db import SessionLocal
+from app.models import Usuario, FactorTotp
+from app.repositories.totp import descifrar_secreto
+with SessionLocal() as session:
+    usuario = session.scalar(select(Usuario).where(Usuario.correo == {correo!r}))
+    print(descifrar_secreto(session.get(FactorTotp, usuario.id)))
+""").stdout.strip()
+        codigo = pyotp.TOTP(secreto).at(AHORA)
+        confirmacion = {**datos, "desafio": desafio, "codigo": codigo}
+        self.assertEqual(
+            solicitar(self.url, "POST", "/auth/personal/totp/verificar", confirmacion)[0], 401
+        )
+        self.assertEqual(
+            solicitar(
+                self.url,
+                "POST",
+                "/auth/personal/totp/confirmar",
+                {**self.credenciales, "desafio": desafio, "codigo": codigo},
+            )[0],
+            401,
+        )
+        estado, cuerpo, _ = solicitar(
+            self.url, "POST", "/auth/personal/totp/confirmar", confirmacion
+        )
+        self.assertEqual(estado, 200, cuerpo)
+        self.assertNotIn("access_token", cuerpo)
+        self.assertEqual(
+            solicitar(self.url, "POST", "/auth/personal/totp/confirmar", confirmacion)[0], 401
+        )
+        self.reloj.write_text(str(AHORA + 30))
+        estado, login, _ = solicitar(self.url, "POST", "/auth/personal/login", datos)
+        self.assertEqual(estado, 200, login)
+        estado, sesion, _ = solicitar(
+            self.url,
+            "POST",
+            "/auth/personal/totp/verificar",
+            {**datos, "desafio": login["desafio"], "codigo": pyotp.TOTP(secreto).at(AHORA + 30)},
+        )
+        self.assertEqual(estado, 200, sesion)
+        estado, usuario, _ = solicitar(self.url, "GET", "/auth/me", token=sesion["access_token"])
+        self.assertEqual(estado, 200)
+        self.assertEqual(usuario["correo"], correo)
+        self.assertEqual(usuario["rol"], "personal")
+
+    def test_qr_rechaza_password_origen_invalido_y_factor_activo(self):
+        ruta = "/auth/personal/totp/activar"
+        self.assertEqual(
+            solicitar(
+                self.url, "POST", ruta, {**self.credenciales, "contrasena": "Incorrecta12345"}
+            )[0],
+            401,
+        )
+        self.assertEqual(
+            solicitar(
+                self.url, "POST", ruta, self.credenciales, origen="https://ajeno.example.com"
+            )[0],
+            403,
+        )
+        self.assertEqual(solicitar(self.url, "POST", ruta, self.credenciales)[0], 409)
+        self.assertEqual(self.completar(self.iniciar())[0], 200)
+
+    def test_cliente_no_puede_obtener_qr_de_personal(self):
+        datos = {
+            "rut": "98765432-1",
+            "nombre": "Cliente QR",
+            "correo": "cliente.qr@example.com",
+            "telefono": "912345678",
+            "direccion": "Temuco",
+            "contrasena": PASSWORD,
+        }
+        self.assertEqual(solicitar(self.url, "POST", "/auth/registro", datos)[0], 201)
+        self.assertEqual(
+            solicitar(
+                self.url,
+                "POST",
+                "/auth/personal/totp/activar",
+                {"correo": datos["correo"], "contrasena": PASSWORD},
+            )[0],
+            401,
+        )

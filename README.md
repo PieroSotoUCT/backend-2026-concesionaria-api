@@ -768,3 +768,5 @@ La validación local posterior al sexto commit incorpora 15 pruebas estáticas d
 ## Cuentas del equipo y Google Authenticator
 
 La creación administrativa de cuentas y vinculación de los tres teléfonos se describe en [docs/personal.md](docs/personal.md). El personal usa POST /auth/personal/login y POST /auth/personal/totp/verificar. La sesión se emite después de comprobar contraseña y TOTP. Los clientes conservan POST /auth/login.
+
+La vinculación inicial también está disponible desde Swagger con POST /auth/personal/totp/activar (PNG y desafío en las cabeceras) y POST /auth/personal/totp/confirmar (primer código del teléfono). Las instrucciones para la URL institucional y el entorno local están en [docs/personal.md](docs/personal.md).

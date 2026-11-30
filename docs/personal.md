@@ -34,7 +34,31 @@ Para la API en Docker, antepone docker compose exec api a cada comando:
 docker compose exec api python -m app.personal crear --correo piero.soto@example.com
 ```
 
-## Vincular cada teléfono
+## Obtener el QR desde Swagger en Kubero o en local
+
+La cuenta de personal debe estar creada en la base que usa esa API. Configura su clave TOTP como secreto estable y utiliza la URL HTTPS institucional al desplegar.
+
+1. Abre /docs y busca POST /auth/personal/totp/activar.
+2. Pulsa Try it out. Escribe el correo y la contraseña de tu cuenta de personal y pulsa Execute.
+3. En Server response, comprueba 200 y escanea la imagen PNG que aparece en Response body. En Google Authenticator pulsa + y Escanear un código QR.
+4. En Response headers copia solo el valor de x-totp-desafio. x-totp-vence-en indica el vencimiento de la activación, que dura diez minutos.
+5. En POST /auth/personal/totp/confirmar envía el correo, la contraseña, el desafío copiado y el código actual del teléfono:
+
+```json
+{
+  "correo": "gabriel.rivas@example.com",
+  "contrasena": "TU_CONTRASENA",
+  "desafio": "VALOR_DE_X_TOTP_DESAFIO",
+  "codigo": "CODIGO_DEL_TELEFONO"
+}
+```
+
+La confirmación responde con un mensaje. Espera a que el teléfono muestre el siguiente código y continúa con el login de personal indicado más abajo. La activación comprueba credenciales y rol, y rechaza volver a generar un QR para un factor activo. Un desafío de activación sirve únicamente para confirmar esa vinculación. Las respuestas llevan Cache-Control: no-store y cada cuenta recibe un secreto distinto.
+
+La cuenta de Piero ya está vinculada en la demo local. Un intento de activar otra vez su factor devuelve 409. Las cuentas de Gabriel y Roberto pueden vincularse cuando tengan sus teléfonos disponibles. La preparación en Kubero depende de las cuentas y secretos configurados en su base institucional.
+
+## Vincular desde la consola de administración
+
 
 En el host, para la cuenta de Piero:
 
