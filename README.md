@@ -94,7 +94,7 @@ Esto permite que operaciones relacionadas se confirmen juntas o se reviertan com
 Por ejemplo:
 
 - Crear una reserva y actualizar el estado del vehículo.
-- Calcular su vigencia de siete días y exigir un monto mínimo del 10 % del precio del vehículo (redondeado al peso superior).
+- Calcular su vigencia de siete días y exigir un monto mínimo de $500.000 para vehículos menores a $15.000.000 o $1.000.000 desde ese precio.
 - Procesar vencimientos y modificar la disponibilidad.
 - Registrar un cliente, su usuario y su sesión.
 - Restablecer una contraseña, consumir el token y revocar sesiones.
@@ -780,7 +780,7 @@ El personal puede registrar una ficha en `POST /clientes` y reservar un vehiculo
 para ella con `POST /reservas/presenciales`, enviando `cliente_id`, `vehiculo_id`
 y `monto_reserva`. No requiere que esa ficha tenga cuenta. La sesion de personal
 debe incluir `reservas:escribir`; despues de actualizar la API se debe iniciar
-sesion de nuevo para obtener ese permiso. Se conservan el minimo del 10 %, la
+sesion de nuevo para obtener ese permiso. Se conservan el minimo segun tramo de precio, la
 vigencia de siete dias y una sola reserva activa por vehiculo entre ambos canales.
 El cliente online sigue reservando con `POST /reservas` para si mismo.
 
@@ -797,3 +797,8 @@ El listado muestra IDs de cliente y vehiculo, monto, fechas y estado. El cliente
 conserva `GET /reservas` para ver solo sus propias reservas. Iniciar sesion de
 personal nuevamente despues de actualizar la API para recibir el permiso nuevo.
 Consultar no otorga permiso de cancelacion.
+
+Los minimos de reserva son $500.000 para vehiculos de precio menor a $15.000.000
+y $1.000.000 desde $15.000.000, incluido el limite. Se reemplaza el porcentaje
+para evitar montos excesivos en vehiculos caros; ambas rutas aplican la regla.
+Las reservas existentes conservan sus montos y fechas.

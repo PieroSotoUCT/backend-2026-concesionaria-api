@@ -740,3 +740,14 @@ HTTP de listado general. Se verifican 401/403, consulta de ambos canales, filtro
 del cliente, orden, estados, lista vacia, vencimientos y liberacion del vehiculo.
 Ruff, formato y diff aprobados. CI y publicacion se acreditan en el PR. Piero
 actualizara manualmente la imagen en Kubero; este cambio no acredita despliegue.
+
+### Ajuste de montos minimos de reserva — Piero Soto — 30/11/2026
+
+A peticion de Piero, se sustituye el minimo porcentual por tramos para reservas
+nuevas: $500.000 para vehiculos de precio menor a $15.000.000 y $1.000.000 desde
+$15.000.000, incluido ese precio exacto. El porcentaje generaba montos excesivos
+en vehiculos de mayor valor. Se usa siempre el precio persistido y se aplica a
+ambos canales. Se permiten montos superiores; el importe declarado no acredita
+pago. Se mantienen vigencia y reservas anteriores sin migraciones. Se ajustaron
+OpenAPI, ejemplos, pruebas y documentacion. Las pruebas de frontera verifican
+$14.999.999, $15.000.000, $15.000.001 y un vehiculo de $50.000.000.

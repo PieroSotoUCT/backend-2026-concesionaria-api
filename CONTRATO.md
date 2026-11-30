@@ -531,7 +531,7 @@ El listado y el detalle del catálogo son públicos. Las escrituras requieren au
 
 Las operaciones online de reservas requieren un principal autenticado de tipo cliente.
 
-La excepcion es `POST /reservas/presenciales`: requiere personal con permiso `reservas:escribir` y recibe `cliente_id`, `vehiculo_id` y `monto_reserva`. La ficha comercial debe existir, pero no necesita cuenta de acceso. Usa el mismo servicio, minimo del 10 %, vigencia de siete dias y exclusividad por vehiculo que la reserva online. No permite al personal consultar ni cancelar reservas con las rutas exclusivas del cliente. El listado general `GET /reservas/todas` requiere personal con `reservas:leer` y devuelve las reservas de todos los clientes, por ID ascendente, incluidas activas, canceladas y vencidas. Procesa vencimientos dentro de la misma transaccion.
+La excepcion es `POST /reservas/presenciales`: requiere personal con permiso `reservas:escribir` y recibe `cliente_id`, `vehiculo_id` y `monto_reserva`. La ficha comercial debe existir, pero no necesita cuenta de acceso. Usa el mismo servicio, minimo segun tramo de precio, vigencia de siete dias y exclusividad por vehiculo que la reserva online. No permite al personal consultar ni cancelar reservas con las rutas exclusivas del cliente. El listado general `GET /reservas/todas` requiere personal con `reservas:leer` y devuelve las reservas de todos los clientes, por ID ascendente, incluidas activas, canceladas y vencidas. Procesa vencimientos dentro de la misma transaccion.
 
 El identificador del cliente se obtiene de la identidad autenticada.
 
@@ -549,7 +549,7 @@ Para crear una reserva:
 - El vehículo debe existir.
 - El vehículo debe estar disponible.
 - No debe existir otra reserva activa del mismo vehículo.
-- El monto debe alcanzar al menos el 10 % del precio actual del vehículo, redondeado hacia arriba al peso entero; si no, se responde 400 `RESERVATION_AMOUNT_TOO_LOW`.
+- El monto minimo es $500.000 si el precio persistido del vehiculo es menor a $15.000.000, o $1.000.000 desde $15.000.000, incluido ese valor; si no, se responde 400 `RESERVATION_AMOUNT_TOO_LOW`.
 
 El cuerpo de creación acepta únicamente `vehiculo_id` y `monto_reserva`. El servidor asigna la fecha de reserva y calcula `fecha_vencimiento` sumando siete días. Enviar una fecha de vencimiento desde el cliente produce 422. Registrar el monto no realiza un cobro. Las reservas anteriores conservan sus condiciones originales.
 

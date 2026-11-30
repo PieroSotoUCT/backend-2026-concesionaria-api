@@ -240,30 +240,42 @@ class PruebasServicioReservas(unittest.TestCase):
             self.assertEqual(session.scalar(select(Reserva.id)), None)
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
 
-    def test_monto_inferior_al_diez_por_ciento_da_400_sin_efectos(self):
+    def test_monto_inferior_al_tramo_da_400_sin_efectos(self):
         with self.assertRaises(ErrorAplicacion) as contexto:
             self._crear(
                 entrada(
                     self.cliente_id,
                     self.vehiculo_ids[0],
-                    monto_reserva=999999,
+                    monto_reserva=499999,
                 )
             )
         self.assertEqual(contexto.exception.estado_http, 400)
         self.assertEqual(contexto.exception.codigo, "RESERVATION_AMOUNT_TOO_LOW")
-        self.assertEqual(contexto.exception.detalles[0]["monto_minimo"], "1000000")
+        self.assertEqual(contexto.exception.detalles[0]["monto_minimo"], "500000")
         self.assertEqual(self._estado_vehiculo(self.vehiculo_ids[0]), "disponible")
         with SessionLocal() as session:
             self.assertIsNone(session.scalar(select(Reserva.id)))
 
-    def test_minimo_redondea_hacia_arriba_y_usa_precio_persistido(self):
-        with SessionLocal.begin() as session:
-            session.get(Vehiculo, self.vehiculo_ids[0]).precio = 10000001
-        with self.assertRaises(ErrorAplicacion) as contexto:
-            self._crear(entrada(self.cliente_id, self.vehiculo_ids[0]))
-        self.assertEqual(contexto.exception.detalles[0]["monto_minimo"], "1000001")
-        reserva = self._crear(entrada(self.cliente_id, self.vehiculo_ids[0], monto_reserva=1000001))
-        self.assertEqual(reserva["monto_reserva"], 1000001)
+    def test_minimo_por_tramos_incluye_limite_y_vehiculos_premium(self):
+        for precio, minimo in (
+            (14999999, 500000),
+            (15000000, 1000000),
+            (15000001, 1000000),
+            (50000000, 1000000),
+        ):
+            with self.subTest(precio=precio, minimo=minimo):
+                with SessionLocal.begin() as session:
+                    session.get(Vehiculo, self.vehiculo_ids[0]).precio = precio
+                with self.assertRaises(ErrorAplicacion) as contexto:
+                    self._crear(
+                        entrada(self.cliente_id, self.vehiculo_ids[0], monto_reserva=minimo - 1)
+                    )
+                self.assertEqual(contexto.exception.detalles[0]["monto_minimo"], str(minimo))
+                reserva = self._crear(
+                    entrada(self.cliente_id, self.vehiculo_ids[0], monto_reserva=minimo)
+                )
+                self.assertEqual(reserva["monto_reserva"], minimo)
+                self._cancelar(reserva["id"])
 
     def test_monto_insuficiente_revierte_vencimientos_de_la_operacion(self):
         with SessionLocal.begin() as session:
@@ -558,7 +570,7 @@ class PruebasReservasHTTP(unittest.TestCase):
             "RESOURCE_NOT_FOUND",
         )
         self.assertError(
-            self.solicitar("POST", ruta, {**datos, "monto_reserva": 999999}),
+            self.solicitar("POST", ruta, {**datos, "monto_reserva": 499999}),
             400,
             "RESERVATION_AMOUNT_TOO_LOW",
         )
@@ -704,7 +716,7 @@ class PruebasReservasHTTP(unittest.TestCase):
             self.solicitar(
                 "POST",
                 "/reservas",
-                self.cuerpo(monto_reserva=999999),
+                self.cuerpo(monto_reserva=499999),
             ),
             400,
             "RESERVATION_AMOUNT_TOO_LOW",

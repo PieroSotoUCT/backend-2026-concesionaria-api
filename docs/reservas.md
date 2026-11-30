@@ -33,7 +33,7 @@ Authorize, registra la ficha en `POST /clientes` y copia su `id`. Luego usa
 {
   "cliente_id": 1,
   "vehiculo_id": 1,
-  "monto_reserva": 1000000
+  "monto_reserva": 500000
 }
 ```
 
@@ -69,11 +69,17 @@ Los pagos, tramites documentales, creditos y registro del cierre de una venta
 quedan fuera del alcance. El monto declarado no acredita un abono recibido.
 El estado vendido sigue siendo una actualizacion de inventario por personal.
 
-El monto debe alcanzar al menos el 10 % del precio persistido del vehiculo,
-redondeado hacia arriba al peso entero. Por ejemplo, un precio de 10000001
-requiere 1000001 pesos. Un monto inferior produce 400
-(`RESERVATION_AMOUNT_TOO_LOW`) e informa el minimo en el mensaje y en
-`details[].monto_minimo` como texto, conforme al esquema comun de errores.
+El monto minimo depende del precio persistido del vehiculo:
+
+| Precio del vehiculo | Monto minimo de reserva |
+| --- | --- |
+| Menor a 15000000 pesos | 500000 pesos |
+| Desde 15000000 pesos, incluido ese valor | 1000000 pesos |
+
+Un monto inferior produce 400 (`RESERVATION_AMOUNT_TOO_LOW`) e informa el
+minimo en el mensaje y `details[].monto_minimo` como texto, conforme al esquema
+comun de errores. La regla se aplica igual a reservas online y presenciales.
+Se reemplazo el porcentaje para evitar reservas excesivas en vehiculos caros.
 Se permiten montos superiores. Registrar el monto no realiza un cobro.
 Las reservas existentes conservan sus fechas y montos originales.
 
@@ -82,7 +88,7 @@ Ejemplo para un vehiculo de 10000000 de pesos:
 ```json
 {
   "vehiculo_id": 1,
-  "monto_reserva": 1000000
+  "monto_reserva": 500000
 }
 ```
 

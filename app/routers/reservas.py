@@ -26,7 +26,7 @@ EJEMPLO_RESERVA = {
     "vehiculo_id": 3,
     "fecha_reserva": HOY.isoformat(),
     "fecha_vencimiento": (HOY + timedelta(days=7)).isoformat(),
-    "monto_reserva": 1250000,
+    "monto_reserva": 500000,
     "estado": "activa",
 }
 
@@ -79,8 +79,8 @@ ERROR_403 = _error(
     "El vehiculo debe estar disponible y no tener otra reserva activa. "
     "Pasa a reservado en la misma transaccion que crea la reserva. El servidor "
     "asigna id, fecha_reserva (hoy), fecha_vencimiento (hoy mas 7 dias) y estado; "
-    "se rechazan en la entrada. El monto minimo es el 10 % del precio actual "
-    "del vehiculo, redondeado al peso superior. El monto no implica un cobro. Si falla una regla de "
+    "se rechazan en la entrada. El monto minimo es 500000 pesos para precios menores a "
+    "15000000, o 1000000 pesos desde 15000000. El monto no implica un cobro. Si falla una regla de "
     "negocio, tambien se revierten los vencimientos procesados en esta operacion.",
     responses={
         201: {
@@ -90,10 +90,10 @@ ERROR_403 = _error(
         401: ERROR_401,
         403: ERROR_403,
         400: _error(
-            "El monto no alcanza el minimo del 10 % del precio",
+            "El monto no alcanza el minimo del tramo de precio",
             "RESERVATION_AMOUNT_TOO_LOW",
-            "El monto de reserva debe ser al menos el 10 % del precio: 1250000 pesos",
-            [{"campo": "body.monto_reserva", "monto_minimo": "1250000"}],
+            "El monto de reserva debe ser al menos 500000 pesos segun el precio del vehiculo",
+            [{"campo": "body.monto_reserva", "monto_minimo": "500000"}],
         ),
         404: ERROR_404,
         409: _error(
@@ -122,7 +122,8 @@ def crear_reserva(
     summary="Registrar una reserva presencial para un cliente",
     description="Requiere personal con permiso reservas:escribir. Indica el cliente_id de "
     "una ficha comercial existente, aunque no tenga cuenta para iniciar sesion. "
-    "Aplica las mismas reglas de disponibilidad, minimo del 10 % y vigencia de siete dias "
+    "Aplica las mismas reglas de disponibilidad, minimo de 500000 pesos para precios menores "
+    "a 15000000 o 1000000 pesos desde 15000000, y vigencia de siete dias "
     "que la reserva online. El monto declarado no acredita un pago ni realiza un cobro.",
     dependencies=[Depends(require_permissions("reservas:escribir"))],
     responses={
@@ -133,10 +134,10 @@ def crear_reserva(
         401: ERROR_401,
         403: ERROR_403,
         400: _error(
-            "El monto no alcanza el minimo del 10 % del precio",
+            "El monto no alcanza el minimo del tramo de precio",
             "RESERVATION_AMOUNT_TOO_LOW",
-            "El monto de reserva debe ser al menos el 10 % del precio: 1250000 pesos",
-            [{"campo": "body.monto_reserva", "monto_minimo": "1250000"}],
+            "El monto de reserva debe ser al menos 500000 pesos segun el precio del vehiculo",
+            [{"campo": "body.monto_reserva", "monto_minimo": "500000"}],
         ),
         404: ERROR_404,
         409: _error(
