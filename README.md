@@ -691,7 +691,9 @@ La ejecución definitiva del workflow sobre la rama integrada todavía debe conf
 
 El paso de persistencia consulta `/vehiculos/1` sin autenticación, de acuerdo con el catálogo público. El resultado remoto se comprueba en GitHub Actions.
 
-La publicación en GHCR y la promoción de imágenes requieren una revisión validada y la coordinación del equipo.
+Después de aprobar el trabajo `verificar`, el trabajo `publicar` construye y publica la imagen en GHCR únicamente desde `main` (por push o ejecución manual). Los Pull Requests ejecutan las comprobaciones sin publicar imágenes. La publicación utiliza `GITHUB_TOKEN` con permiso `packages: write` limitado a ese trabajo; no requiere agregar un token personal.
+
+La imagen se identifica como `ghcr.io/pierosotouct/backend-2026-concesionaria-api:sha-<SHA_COMPLETO>`. El resumen de la ejecución incluye su referencia por digest, que debe copiarse a Kubero para desplegar una revisión exacta. La publicación efectiva se confirma cuando ese trabajo finaliza correctamente. Antes del despliegue, comprueba que Kubero pueda descargar el paquete: su visibilidad y acceso se administran en GitHub Packages.
 
 ## Preparación de Kubero UCT
 

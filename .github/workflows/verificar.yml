@@ -44,3 +44,43 @@ jobs:
           docker compose up -d --no-deps --force-recreate --wait api
           curl -fsS http://localhost:8000/vehiculos/1 | diff "$RUNNER_TEMP/vehiculo.json" -
           docker tag concesionaria-api:local "concesionaria-api:$GITHUB_SHA"
+
+  publicar:
+    name: Publicar imagen en GHCR
+    needs: verificar
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: publicar-ghcr-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - name: Construir la revision validada
+        shell: bash
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/${REPOSITORY,,}"
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:sha-$GITHUB_SHA" .
+      - name: Publicar imagen identificada por commit
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/${REPOSITORY,,}"
+          trap 'docker logout ghcr.io' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          DIGEST=$(docker image inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{index .RepoDigests 0}}')
+          printf 'Imagen para Kubero: `%s`\n' "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Commit: `%s`\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
