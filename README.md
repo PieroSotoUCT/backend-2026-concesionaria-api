@@ -8,22 +8,16 @@ El sistema incorpora persistencia relacional, autenticación mediante JWT, autor
 
 ## Estado del proyecto
 
-| Indicador                        | Resultado local al 29/11/2026 |
-| -------------------------------- | ----------------------------: |
-| Endpoints de negocio             |                            15 |
-| Endpoints de autenticación       |                             7 |
-| Entidades principales de negocio |                             4 |
-| Migraciones de Alembic           |                             9 |
-| Pruebas unitarias                |                            66 |
-| Pruebas de integración           |                           205 |
-| Pruebas End-to-End               |                            23 |
-| Total de pruebas aprobadas       |                           294 |
-| Cobertura global                 |                       92,43 % |
-| Cobertura mínima exigida         |                          85 % |
+La version final usa 17 operaciones de negocio y conserva cuatro entidades
+principales. La evidencia de CI del PR #22 corresponde a 320 pruebas aprobadas y
+93,11 % de cobertura. Los resultados por nivel que aparecen mas abajo son
+mediciones historicas, no el conteo de la version final. La nueva verificacion de
+Swagger se acredita en el PR de cierre y su workflow.
 
-Los resultados corresponden a la versión integrada localmente en la rama `feat/entrega-iii-gabriel`, sobre el commit `6c579c8`, con los cambios posteriores de OpenAPI aún sin commit al momento de la medición.
+- [CI de recuperacion para ambos perfiles](https://github.com/PieroSotoUCT/backend-2026-concesionaria-api/actions/runs/46397196430).
+- [Publicacion de imagen de esa revision](https://github.com/PieroSotoUCT/backend-2026-concesionaria-api/actions/runs/46398073585).
+- URL institucional: https://concesionaria.inf.uct.cl/docs.
 
-La integración definitiva en `main`, la validación de GitHub Actions y el despliegue institucional se encuentran pendientes de confirmación.
 
 ## Integrantes y responsabilidades
 
@@ -688,7 +682,7 @@ La cobertura mínima configurada es del 85 %.
 
 La suite local de la revisión documentada se encuentra aprobada.
 
-La ejecución definitiva del workflow sobre la rama integrada todavía debe confirmarse.
+La integracion y publicacion de main estan verificadas en los workflows enlazados al inicio. Cada cambio posterior debe acreditar su propio CI y etiqueta.
 
 El paso de persistencia consulta `/vehiculos/1` sin autenticación, de acuerdo con el catálogo público. El resultado remoto se comprueba en GitHub Actions.
 
@@ -812,3 +806,21 @@ En personal conserva el secreto de Google Authenticator y revoca desafios previo
 el siguiente login requiere la nueva contrasena y TOTP, sin escanear otro QR.
 No permite recuperar un telefono perdido. El correo registrado debe ser accesible
 y SMTP estar configurado; no se cambian direcciones ni secretos del despliegue.
+
+### Refresh y logout desde Swagger
+
+Tras actualizar Kubero, recargar `/docs` e iniciar sesion de nuevo. Swagger envia
+cookies con credenciales y agrega X-CSRF-Token automaticamente para refresh y
+logout del mismo origen. Basta ejecutar POST /auth/refresh o POST /auth/logout;
+cuando existe cookie CSRF, el interceptor usa cuerpo null en lugar del ejemplo.
+No hace falta abrir DevTools. Copiar el access_token nuevo en Authorize despues
+de renovar; tras logout la sesion queda revocada en el servidor.
+
+El refresh sigue siendo HttpOnly, limitado a /auth, Secure en HTTPS. La cookie
+CSRF, que no autentica por si sola, usa / para que /docs pueda leerla. Se elimina
+la antigua cookie CSRF limitada a /auth al iniciar o renovar. Otros clientes
+HTTP conservan el contrato manual y deben aportar su propio encabezado CSRF
+cuando utilizan cookies. El backend sigue rechazando CSRF ausente o incorrecto.
+
+El access permanece en cinco horas por decision de demostracion; la pauta pide
+expiracion corta. Debe acordarse y ajustarse ese valor para uso real.
